@@ -110,6 +110,21 @@ enum EverydayNouns {
         "zustelldienst", "zustellung", "zuwendungsbestätigung", "zuzahlung", "zuzahlungsbefreiung", "zwangsräumung",
         "zwei-faktor", "zählernummer", "zählerstand", "zählerwechsel", "änderungsbescheid", "ölwechsel", "übergabeprotokoll",
         "überweisungsträger",
+        // Fix CAU-301: nouns written after a role on a slip or in a note (`Arzt Befundbericht`, `Physio Therapieplatz`),
+        // from the fix's list-building set; measured on a held-out set no word here comes from.
+        "abdruck", "anamnesebogen", "anfahrt", "aufbissschiene", "aufzug", "ausfallhonorar", "befundbericht",
+        "behandlungsvertrag", "beratungstermin", "bonusheft", "chipkarte", "dienstplan", "doppelstunde", "eigenanteil",
+        "eigenübungen", "einsatzplan", "einzelstunde", "eisspray", "elterngespräch", "entwicklungsbericht", "erbvertrag",
+        "fadenziehen", "fahrtkosten", "folgerezept", "förderziele", "grundschuld", "hausschlüssel",
+        "hintereingang", "hofeinfahrt", "honorar", "impftermin", "jahresabschluss", "kassenrezept", "kaufvertragsentwurf",
+        "kellerraum", "kinderuntersuchung", "kinesiotape", "knirscherschiene", "kostennote", "kostenübernahme", "kostenzusage",
+        "laborergebnis", "laborzettel", "leistungsnachweis", "medikamentenliste", "monatsabrechnung", "mutterpass", "mülltonnen",
+        "nachkontrolle", "nachsorgetermin", "nebenkosten", "nüchternwert", "pflegeprotokoll", "praxisurlaub", "privatleistung",
+        "privatrezept", "probestunde", "provisorium", "rechnungskopie", "röntgenbild", "röntgenbilder", "schlüsselübergabe",
+        "schriftsatz", "selbstzahler", "sprechzeit", "sprechzeiten", "stellplatz", "steuerunterlagen", "stundenzettel",
+        "telefonsprechstunde", "terminabsage", "terminkarte", "terminzettel", "theraband", "therapieplatz", "tiefgarage",
+        "urlaubsplan", "verbandswechsel", "videosprechstunde", "vorschuss", "wartenummer", "waschkeller", "wasseruhr",
+        "wochenbett", "wohnungsschlüssel", "wundkontrolle", "zahnstein", "überweisungsschein", "übungsblatt",
     ]
 
     static func contains(_ word: String) -> Bool { words.contains(Pseudonymizer.key(word)) }

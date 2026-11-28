@@ -187,6 +187,11 @@ public enum LookAlikeNames {
             let umlauts = withUmlauts(String(asked))
             if umlauts != String(asked), words.knows(umlauts) == true { continue }
             if word.first?.isUppercase == true, isCompound(String(asked), words: words) { continue }
+            if word.first?.isUppercase == true, word != word.uppercased(), misspelt(word, at: at[word] ?? [], in: prose, names: names) { continue }
+            // Fix CAU-301: an everyday noun of what Causabee holds, though this device's dictionary may not know it (`Kinesiotape`);
+            // right after a role, one with a noun's end too (`Arzt Heizungsablesung`). Never right after a title.
+            if word.first?.isUppercase == true, !afterTitle(at[word] ?? [], in: prose),
+               EverydayNouns.contains(word) || Ordinary.isEverydayNoun(word) && afterRole(at[word] ?? [], in: prose) { continue }
             if writtenSmall(word, at: at[word] ?? [], in: prose, language: language, words: words, names: names) { continue }
             out.append(word)
         }
@@ -204,28 +209,87 @@ public enum LookAlikeNames {
                              words: any WordKnowledge, names: any NameKnowing) -> Bool {
         guard word.count >= 3, word == word.lowercased(), !word.contains("-") else { return false }
         let capital = word.prefix(1).uppercased() + word.dropFirst()
-        guard names.isName(capital) == false else { return false }
-        // A street written small is an address, not a noun: `lindenstraße 4`.
-        if Ordinary.streetEnds.contains(where: { word.hasSuffix($0) && word != $0 }) { return false }
         // The word right before each place it stands, when only a space is between.
         let before: [(word: String, key: String)] = ranges.compactMap { range in
             guard let word = text[..<range.lowerBound].split(whereSeparator: \.isWhitespace).last,
                   text[..<range.lowerBound].last?.isWhitespace == true else { return nil }
             return (String(word), word.lowercased().trimmingCharacters(in: .punctuationCharacters))
         }
+        // Fix CAU-264: a noun on the surname list only, one of the shipped list's everyday words, with an article right
+        // before it wherever it stands (`bring den kuchen mit`), is a noun, not a name, unless the tagger reads it as one.
+        let surnameNoun = names.isFirstName(capital) == false && names.isSurname(capital) == true && names.isEveryday(capital) == true
+            && !ranges.isEmpty && before.count == ranges.count && before.allSatisfy { Ordinary.articles.contains($0.key) }
+        guard names.isName(capital) == false || surnameNoun else { return false }
+        // A street written small is an address, not a noun: `lindenstraße 4`.
+        if Ordinary.streetEnds.contains(where: { word.hasSuffix($0) && word != $0 }) { return false }
         // After a title a word is never excused, whatever it is one letter off: `herr sevn` stays hidden.
         if before.contains(where: { Ordinary.isTitle($0.word) || Ordinary.isTitle($0.key) }) { return false }
         let anchored = before.contains { Ordinary.beforePerson.contains($0.key) }
+        // Fix CAU-264: the language is the whole text's, and a text that leaves carries Causabee's own lines (the
+        // request's English lines around a German note read the note as English): the other dictionary is asked too.
+        let languages = [language, language == "en" ? "de" : "en"]
         // A noun written small: the dictionary knows it with its capital, and nothing reads it as a name.
-        if !anchored, words.knows(capital, language: language) == true, !readAsName(capital, at: ranges, in: text, language: language) {
+        if !anchored, let known = languages.first(where: { words.knows(capital, language: $0) == true }),
+           !readAsName(capital, at: ranges, in: text, language: known) {
             return true
         }
+        if surnameNoun { return false }
         // A typo: one letter off a word the dictionary knows written small.
-        let near = words.guesses(word, language: language).filter { guess in
-            guess == guess.lowercased() && guess != word && oneOff(word, guess) && words.knows(guess, language: language) == true
+        let near = languages.flatMap { language in
+            words.guesses(word, language: language).filter { guess in
+                guess == guess.lowercased() && guess != word && oneOff(word, guess) && words.knows(guess, language: language) == true
+            }
         }
         guard !near.isEmpty else { return false }
         return !anchored || near.contains(where: Ordinary.isSmall)
+    }
+
+    /// Fix CAU-264: a word with its capital that the dictionary does not know is a misspelt everyday word, not a
+    /// name, when a word of the shipped everyday lists opens with the same four letters, is as long or longer (a
+    /// typo leaves letters out more often than it adds them), seven letters or more, and is one edit off for each
+    /// four letters of the word, one at least: `Jahresabluss` for `Jahresabschluss` (three letters left out of
+    /// twelve), `Rechnug` for `Rechnung`. Never when a name list holds it or cannot be read; never with a town's end
+    /// or `-mann` (`Moorsheim`); never right after a title or a word that stands before a person (`Herr Rechnug`,
+    /// `frag Rechnug`). Shipped lists only: the same on every device.
+    static func misspelt(_ word: String, at ranges: [Range<String.Index>], in text: String, names: any NameKnowing) -> Bool {
+        guard word.count >= 7, !word.contains("-"), names.isName(word) == false else { return false }
+        let lower = Pseudonymizer.key(word)
+        if Ordinary.townEnds.contains(where: { lower.hasSuffix($0) }) || lower.hasSuffix("mann") { return false }
+        let anchored = ranges.contains { range in
+            guard text[..<range.lowerBound].last?.isWhitespace == true,
+                  let before = text[..<range.lowerBound].split(whereSeparator: \.isWhitespace).last else { return false }
+            let key = before.lowercased().trimmingCharacters(in: .punctuationCharacters)
+            return Ordinary.isTitle(String(before)) || Ordinary.isTitle(key) || Ordinary.beforePerson.contains(key)
+        }
+        if anchored { return false }
+        let prefix = String(lower.prefix(4))
+        guard let listed = names.everyday(withPrefix: prefix) else { return false }
+        let candidates = Set(listed).union(EverydayNouns.words.filter { $0.hasPrefix(prefix) })
+        let allowed = max(1, lower.count / 4)
+        return candidates.contains { candidate in
+            guard candidate != lower, candidate.count >= 7, candidate.count >= lower.count, candidate.count - lower.count <= allowed else { return false }
+            // One letter off (`oneOff`); more only as letters left out (`Jahresabluss`), never changed (`Sonnenbrink`).
+            return oneOff(lower, candidate) || isLeftOut(lower, of: candidate)
+        }
+    }
+
+    /// `a` is `b` with letters left out, in order: `jahresabluss` of `jahresabschluss`.
+    static func isLeftOut(_ a: String, of b: String) -> Bool {
+        var rest = b[...]
+        for letter in a {
+            guard let at = rest.firstIndex(of: letter) else { return false }
+            rest = rest[rest.index(after: at)...]
+        }
+        return true
+    }
+
+    /// A role that is no title stands right before every place the word stands, with only a space between.
+    static func afterRole(_ ranges: [Range<String.Index>], in text: String) -> Bool {
+        !ranges.isEmpty && ranges.allSatisfy { range in
+            guard text[..<range.lowerBound].last?.isWhitespace == true,
+                  let word = text[..<range.lowerBound].split(whereSeparator: \.isWhitespace).last else { return false }
+            return Ordinary.isRole(String(word)) && !Ordinary.isTitle(String(word))
+        }
     }
 
     /// A title stands right before one of the places the word stands, with only a space between.

@@ -182,9 +182,31 @@ public struct RuleFinder: NameFinding {
         return read.taggedPerson(i) || opinion.lists.isFirstName(token.text) == true
     }
 
+    /// Fix CAU-301: a lone word the tagger read is an everyday noun, no person and no place: one of the everyday nouns of
+    /// what Causabee holds (no shipped name list holds one), or right after a role that is no title, one with a noun's end
+    /// that no surname list holds. Never right after a title (`Herr Zuzahlung` is a name).
+    func everydayNounAlone(_ i: Int, in read: Reading) -> Bool {
+        let word = read.tokens[i].text
+        if i > 0, read.joined(i), Ordinary.isTitle(read.tokens[i - 1].withDot) || Ordinary.isTitle(read.tokens[i - 1].text),
+           !Ordinary.isRole(read.tokens[i - 1].text) { return false }
+        if EverydayNouns.contains(word) { return true }
+        guard i > 0, read.joined(i), Ordinary.isRole(read.tokens[i - 1].text), !Ordinary.isTitle(read.tokens[i - 1].text) else { return false }
+        return everydayAfterRole(word)
+    }
+
+    /// Fix CAU-301: right after a role, a word that is everyday and on no name list: a noun with a noun's end, an everyday
+    /// noun of what Causabee holds, or one of the shipped list's everyday words (`Arzt Bilanz`, `Hausarzt Vergleich`).
+    func everydayAfterRole(_ word: String) -> Bool {
+        guard opinion.lists.isFirstName(word) == false, !opinion.holdsSurname(word) else { return false }
+        return Ordinary.isEverydayNoun(word) || opinion.isEveryday(word) == true
+    }
+
     /// Fix, 28 Nov 2026: the word after a role, with no title between, is a name (`Ordinary.isNameAfterRole`).
     func isNameAfterRole(_ i: Int, in read: Reading) -> Bool {
-        !read.inCode(i) && Ordinary.isNameAfterRole(read.tokens[i].text, firstName: isFirstName(i, in: read), opinion: opinion)
+        // Fix CAU-301: the tagger alone does not make an everyday word a first name here (`Hausarzt Vergleich`).
+        let word = read.tokens[i].text
+        let firstName = isFirstName(i, in: read) && (opinion.isFirstName(word) || !everydayAfterRole(word))
+        return !read.inCode(i) && Ordinary.isNameAfterRole(word, firstName: firstName, opinion: opinion)
     }
 
     /// Fix CAU-278: a name stands at `j`, right after a title, as N2 reads one there: on the same line,
@@ -278,6 +300,12 @@ public struct RuleFinder: NameFinding {
             if roleOnly {
                 guard isNameAfterRole(j, in: read) else { continue }
             } else if !titleWord && !isLabel { continue }
+            // Fix CAU-304: a day or a holiday right after a role that is a title too, with no `Frau`, `Herr` or `Dr.`
+            // between, is no name, as after every other role: `Notar Mo`, `Rechtsanwalt Heute`, `Steuerberater Do 10 Uhr`.
+            // After such a title it is one still (`Herr Mo`, `Notar Dr. Mo`).
+            if !roleAsName, (i..<j).allSatisfy({ Ordinary.isRole(tokens[$0].text) }), Ordinary.isDay(first.text) || Ordinary.isHoliday(first.text) {
+                continue
+            }
             let isTitle = titleWord || roleOnly
             let gap = first.gap.trimmingCharacters(in: .whitespaces)
             // A label may have its colon or comma: `Versicherungsnehmer: Gerwin Schiefbein`, `Hallo Bertram,`.
@@ -349,7 +377,12 @@ public struct RuleFinder: NameFinding {
             if Ordinary.isSmall(second.text) || Ordinary.isTitle(second.withDot) || Ordinary.isGreeting(second.text) || Ordinary.isKindWord(second.text)
                 || Ordinary.isKin(second.text) || Ordinary.isCare(second.text) { continue }
             // The review: after a care word a day is no surname (`Hort Do 16 Uhr`).
-            if careLead, Ordinary.isDay(second.text) { continue }
+            if careLead, Ordinary.isDay(second.text) || Ordinary.isHoliday(second.text) { continue }
+            // Fix CAU-301: after a care word, an everyday noun is no surname, as after a role (`Ergo Erstgespräch morgen`).
+            if careLead, !opinion.holdsSurname(second.text), Ordinary.isEverydayNoun(second.text) || opinion.isEveryday(second.text) == true { continue }
+            // Fix CAU-264: a holiday after a word the tagger alone read as a first name is no surname (`Frohe Christmas`);
+            // after a first name of the list it is one still, as a day is (`Ilka Ostern`).
+            if Ordinary.isHoliday(second.text), !opinion.isFirstName(first.text) { continue }
             if Ordinary.isCommon(second.text), !Ordinary.isCalendar(second.text) { continue }
             // A code, not a surname: `M-RW`, `KFZ`.
             if !second.text.contains(where: \.isLowercase), second.text.count <= 4 { continue }
@@ -440,6 +473,8 @@ public struct RuleFinder: NameFinding {
                    Ordinary.isRole(read.tokens[piece[0] - 1].text) { continue }
                 // A lone word right after an article is a noun: `Ihr Tarif`, `die Nachbarn` (N5's lone-word test).
                 if piece.count == 1, !typed, read.afterArticle(piece[0]) { continue }
+                // Fix CAU-301: an everyday noun is no person alone, typed or not (`Physio Zuzahlung`).
+                if piece.count == 1, everydayNounAlone(piece[0], in: read) { continue }
                 // L1 with N5 (the lead's reading of 6b): a lone word the tagger read as a person and
                 // the first-name list holds is kept, though the dictionary knows it in lowercase
                 // (`Gernot`, `Ada`). Never a small word, a title, a calendar or a kinship word; never
@@ -487,6 +522,9 @@ public struct RuleFinder: NameFinding {
             let lower = text.lowercased()
             if Self.streetEnds.contains(where: { lower.hasSuffix($0) }) || Self.labels.contains(lower) { continue }
             if i + 1 < tokens.count, Self.legalForms.contains(tokens[i + 1].text.lowercased()) { continue }
+            // Fix CAU-301: an everyday noun of what Causabee holds is no one, though the device's dictionary may not know it
+            // (`Arzt Anamnesebogen`); right after a role, one with a noun's end neither (`Arzt Heizungsablesung`).
+            if EverydayNouns.contains(text) || read.joined(i) && Ordinary.isRole(tokens[i - 1].text) && Ordinary.isEverydayNoun(text) { continue }
             let asked = text == text.uppercased() ? text.prefix(1) + text.dropFirst().lowercased() : Substring(text)
             guard Ordinary.knows(String(asked), words: words) == false, Ordinary.knowsLower(text, words: words) == false else { continue }
             // `Kuendigung` is `Kündigung`; `Badewannensitz` is two words the dictionary knows.
@@ -632,6 +670,8 @@ public struct RuleFinder: NameFinding {
                 while let last = piece.last, read.dayAfterKind(last) { piece.removeLast() }
                 guard let first = piece.first, let last = piece.last else { continue }
                 if piece.count == 1, read.afterArticle(first) { continue }
+                // Fix CAU-301: an everyday noun is no place alone (`Hausarzt Zuzahlung`).
+                if piece.count == 1, everydayNounAlone(first, in: read) { continue }
                 let range = read.tokens[first].range.lowerBound..<read.tokens[last].range.upperBound
                 let at = read.offset(range)
                 out.append(Gate.Candidate(kind: .place, text: String(read.text[range]), field: field, start: at.start, length: at.length,
@@ -890,8 +930,10 @@ public struct RuleFinder: NameFinding {
                 if let lead = piece.first, Ordinary.isCareRole(read.tokens[lead].text) {
                     while let first = piece.first, piece.count > 1, Ordinary.isCareRole(read.tokens[first].text) { piece.removeFirst() }
                     if let first = piece.first, Ordinary.isTitle(read.tokens[first].withDot) || Ordinary.isTitle(read.tokens[first].text) { continue }
-                    // The review: a day after the role is no firm (`Physio Do 10:00`).
-                    if piece.allSatisfy({ Ordinary.isDay(read.tokens[$0].text) || Ordinary.isCareRole(read.tokens[$0].text) }) { continue }
+                    // The review: a day after the role is no firm (`Physio Do 10:00`); nor, fix CAU-301, an everyday noun
+                    // no surname list holds (`Ergo Erstgespräch morgen`).
+                    if piece.allSatisfy({ Ordinary.isDay(read.tokens[$0].text) || Ordinary.isCareRole(read.tokens[$0].text)
+                        || Ordinary.isEverydayNoun(read.tokens[$0].text) && !opinion.holdsSurname(read.tokens[$0].text) }) { continue }
                 }
                 // Fix CAU-299: after a word that says what a business is, or a care word, a day is no part of its name.
                 if let lead = piece.first, Ordinary.isKindWord(read.tokens[lead].text) || Ordinary.isCare(read.tokens[lead].text) {
@@ -899,6 +941,10 @@ public struct RuleFinder: NameFinding {
                 }
                 guard let first = piece.first, let last = piece.last else { continue }
                 if Self.isPOBox(piece, in: read) { continue }
+                // Fix CAU-301: an everyday noun alone is no firm (`Arzt Bilanz`), nor a role and one (`Zahnarzt Röntgenbilder`).
+                if piece.count == 1, everydayNounAlone(first, in: read) { continue }
+                if piece.count == 2, Ordinary.isRole(read.tokens[first].text), !Ordinary.isTitle(read.tokens[first].text),
+                   everydayNounAlone(last, in: read) { continue }
                 let range = read.tokens[first].range.lowerBound..<read.tokens[last].range.upperBound
                 let at = read.offset(range)
                 out.append(Gate.Candidate(kind: .organization, text: String(read.text[range]), field: field, start: at.start, length: at.length,

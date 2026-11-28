@@ -116,9 +116,10 @@ enum Ordinary {
         phraseNouns[key(before)]?.contains(key(word)) == true && word.first?.isUppercase == true && !isShouted(word)
     }
 
-    /// A care word or an aid (CAU-286), as written: not all in capitals, but a short one of three letters (`OGS`).
+    /// A care word or an aid (CAU-286), as written. Fix CAU-301: in capitals too (`REHA Antrag`, `PFLEGE`, as a
+    /// form or a slip writes them), but not `ERGO`, the insurer's name, read as before (`ERGO Versicherung`, `ERGO AG`).
     static func isCare(_ word: String) -> Bool {
-        careWords.contains(key(word)) && (!isShouted(word) || word.count <= 3)
+        careWords.contains(key(word)) && !(isShouted(word) && key(word) == "ergo")
     }
 
     /// Written all in capitals, as a company writes its name: `ERGO`.
@@ -134,8 +135,12 @@ enum Ordinary {
     /// ship with the package, so every device answers the same; one that cannot be read hides.
     static func isNameAfterRole(_ word: String, firstName: Bool, opinion: SecondOpinion) -> Bool {
         guard word.first?.isUppercase == true, word.count >= 2, !isSmall(word), !isTitle(word), !isGreeting(word), !isCalendar(word),
-              !isDay(word), !isKindWord(word), !isKin(word), !isEveryone(word), !isRole(word) else { return false }
+              !isDay(word), !isHoliday(word), !isKindWord(word), !isKin(word), !isEveryone(word), !isRole(word) else { return false }
         if firstName || opinion.isSurnameAfterRole(word) { return true }
+        // Fix CAU-301: an everyday noun of what Causabee holds, rarer than the shipped list's words (`Physio
+        // Zuzahlung`, `Arzt Gutschein`, `Ergo Erstgespräch`), or one with a noun's end no name has (`Arzt
+        // Verordnung`), goes as written. The first-name and surname lists still win.
+        if isEverydayNoun(word) { return false }
         // A word of the common list (`Groß`) no surname list holds goes as written.
         return !isCommon(word) && opinion.isEveryday(word) != true
     }
@@ -149,6 +154,32 @@ enum Ordinary {
     ])
 
     static func isDay(_ word: String) -> Bool { days.contains(key(word.hasSuffix(".") ? String(word.dropLast()) : word)) }
+
+    /// Fix CAU-264: the holidays. Never a person or a place alone, and never a name after a role (`Call
+    /// Mum about Christmas`: Apple's tagger read `Christmas` as a place, and the first-name and surname lists
+    /// hold it); after a title they are a name still (`Mr Christmas`). Not `Nikolaus`: a first name as often.
+    static let holidays: Set<String> = [
+        "christmas", "xmas", "easter", "halloween", "thanksgiving", "weihnachten", "weihnacht", "ostern", "pfingsten",
+        "silvester", "neujahr", "heiligabend", "karfreitag", "ostersonntag", "ostermontag", "pfingstmontag", "fronleichnam",
+        "allerheiligen", "fasching", "karneval", "fastnacht", "advent",
+    ]
+
+    static func isHoliday(_ word: String) -> Bool { holidays.contains(key(word)) }
+
+    /// The articles and pronouns before a noun, and the ends of towns' names, as the rules read them: for the last look (CAU-264).
+    static var articles: Set<String> { RuleFinder.Reading.articles }
+    static var townEnds: [String] { RuleFinder.townEnds }
+
+    /// Fix CAU-301: an everyday noun: on the everyday nouns of what Causabee holds (`EverydayNouns`), or
+    /// with a noun's end no name has (`RuleFinder.nounEnds`, `RuleFinder.caseEnds`: `-ung`, `-heit`,
+    /// `-schaft`, `-gebühr`), three letters or more before it; not `-ose` and `-nis`, which names end in too
+    /// (`Lindenrose`). Shipped lists only: the same on every device.
+    static func isEverydayNoun(_ word: String) -> Bool {
+        if EverydayNouns.contains(word) { return true }
+        let lower = word.lowercased()
+        let ends = (RuleFinder.nounEnds + RuleFinder.caseEnds).filter { !["ose", "nis"].contains($0) }
+        return ends.contains { lower.hasSuffix($0) && lower.count >= $0.count + 3 }
+    }
 
     /// Everyone greeted at once: "Sehr geehrte Damen und Herren", "Ladies and Gentlemen". No one
     /// alone, and no part of a name (fix, 24 Nov 2026: "Herren" was taken for a person).
@@ -196,7 +227,7 @@ enum Ordinary {
     /// `Arzt` alone went out as `[Person A]`, and `Arzt Ilka` as one person, role and all).
     static func neverAlone(_ word: String) -> Bool {
         isSmall(word) || isTitle(word) || isGreeting(word) || isCalendar(word) || isCommon(word) || isKindWord(word) || isKin(word)
-            || isEveryone(word) || isRole(word) || isCare(word)
+            || isEveryone(word) || isRole(word) || isCare(word) || isHoliday(word)
     }
 
     /// The lowercase test: does the dictionary know the word written small? An ordinary German

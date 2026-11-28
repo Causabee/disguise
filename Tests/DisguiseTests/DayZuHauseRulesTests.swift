@@ -165,7 +165,10 @@ struct DayZuHauseRulesTests {
             let all = Self.words(probe.text)
             let then = all.subtracting(Self.words(probe.sent)).union(probe.second)
             let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
-            let kept = then.filter { !Self.meantToShow($0, in: probe.text) && !Self.shownWithDay($0, then: probe) }
+            let kept = then.filter { !Self.meantToShow($0, in: probe.text) && !Self.shownWithDay($0, then: probe)
+                // CAU-264, CAU-301, CAU-304: what those fixes mean to show (`REHA`, `Ergo Antrag`, `Notar Mo`).
+                && !NounsDaysCapitalsTyposRulesTests.meantToShow($0, text: probe.text, second: probe.second)
+                && !NounsDaysCapitalsTyposRulesTests.shownWithMeant($0, text: probe.text, sent: probe.sent, second: probe.second) }
             if !kept.isSubset(of: hiddenNow) {
                 lost.append("typed \(probe.typed): \(probe.text) ⇒ 1.1.10 \(probe.sent) \(probe.second), now \(now.sent) \(now.second)")
             }

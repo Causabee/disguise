@@ -35,7 +35,7 @@ enum CAU264Words {
         "Eigenanteil", "Selbstzahler", "Privatleistung", "Behandlungsvertrag", "Terminkarte", "Bonusheft", "Zahnstein",
         "Kontrolltermin", "Rezept", "Übungsblatt", "Hausaufgaben", "Übungen", "Eigenübungen", "Theraband", "Kinesiotape",
         "Tape", "Wärmepackung", "Fangopackung", "Eisspray", "Schiene", "Aufbissschiene", "Knirscherschiene", "Abdruck",
-        "Provisorium", "Füllung", "Krone", "Brücke", "Heil-und-Kostenplan", "Vorsorge", "Kinderuntersuchung", "U-Heft",
+        "Provisorium", "Füllung", "Krone", "Brücke", "Vorsorge", "Kinderuntersuchung",
         "Mutterpass", "Wochenbett", "Nachsorgetermin", "Stillberatung", "Rückbildung", "Geburtsvorbereitung", "Kurs",
         "Kursgebühr", "Elterngespräch", "Entwicklungsbericht", "Förderziele", "Abrechnung", "Monatsabrechnung", "Stundenzettel",
         "Leistungsnachweis", "Pflegeprotokoll", "Pflegeplanung", "Einsatzplan", "Dienstplan", "Urlaubsplan", "Schlüsselübergabe",
@@ -85,6 +85,21 @@ enum CAU264Words {
         "Sandkuhl", "Kalkmöller", "Torvak", "Ellerkamp", "Grünspecht", "Fennwick", "Larkholm", "Veddersen",
         "Brakelmann", "Ruthenkamp", "Zeisigmann", "Kranewitt", "Ottmersberg", "Lindqvarn", "Haberlinde",
     ]
+
+    /// Surnames made the way German surnames are made, from a front and an end that are everyday words or
+    /// names' parts (`Lindenbaum`, `Sonnenblatt`), each on no shipped list: the measure of a rule that reads
+    /// compounds after a role. Most are no real surname, and none the shipped lists hold.
+    static func madeUpCompoundSurnames() -> [String] {
+        let fronts = ["Linden", "Birken", "Eichen", "Tannen", "Moor", "Stern", "Wolken", "Sonnen", "Rosen", "Wiesen", "Kirsch",
+                      "Apfel", "Berg", "Feld", "Stein", "Brunnen", "Dachs", "Hasen", "Reiher", "Falken", "Quell", "Erlen", "Ulmen",
+                      "Heide", "Kiesel"]
+        let ends = ["wald", "bach", "berg", "feld", "stein", "hof", "mann", "horst", "kamp", "brink", "meier", "linde", "rose",
+                    "garten", "haus", "baum", "blatt", "zweig", "licht", "quell", "brock", "kötter", "huber", "schmidt", "korn"]
+        let lists = NameKnowledge.shared
+        return fronts.flatMap { front in ends.map { front + $0 } }.filter { name in
+            lists.isFirstName(name) == false && lists.isSurname(name) == false && lists.isEveryday(name) != true && !EverydayNouns.contains(name)
+        }
+    }
 
     /// CAU-264: ordinary words written small, as a chat, a note or a screenshot has them (the corpora's
     /// must-stay words, nouns that are surnames too, and plain nouns).

@@ -17,12 +17,15 @@ public protocol NameKnowing: Sendable {
     /// among them too (`Rose`, `Sommer`, `Peter`): the same count `everyday.lzfse` is cut at. Nil when it
     /// cannot be read: the rules then hide.
     func isCommonest(_ word: String) -> Bool?
+    /// Fix CAU-264: the words of the everyday list that open with `prefix`, folded. Nil when it cannot be read.
+    func everyday(withPrefix prefix: String) -> [String]?
 }
 
 extension NameKnowing {
     /// A list that cannot tell says nothing: the rules hide.
     public func isEveryday(_ word: String) -> Bool? { nil }
     public func isCommonest(_ word: String) -> Bool? { nil }
+    public func everyday(withPrefix prefix: String) -> [String]? { nil }
 
     /// On either name list. Nil when a list could not be read and the other does not have it.
     public func isName(_ word: String) -> Bool? {
@@ -125,6 +128,34 @@ final class PackedWords: @unchecked Sendable {
     }
 
     func contains(_ word: String) -> Bool { find(word) != nil }
+
+    /// Fix CAU-264: the words that open with `prefix`, folded, in byte order.
+    func words(withPrefix prefix: String) -> [String] {
+        let key = Array(NameKnowledge.fold(prefix).utf8)
+        guard !key.isEmpty else { return [] }
+        return bytes.withUnsafeBytes { raw -> [String] in
+            let b = raw.bindMemory(to: UInt8.self)
+            func word(_ start: UInt32) -> [UInt8] {
+                var i = Int(start), out: [UInt8] = []
+                while b[i] != 0x0A { out.append(b[i]); i += 1 }
+                return out
+            }
+            // The first word not before the prefix, by halving.
+            var low = 0, high = sorted.count
+            while low < high {
+                let mid = (low + high) / 2
+                if word(sorted[mid]).lexicographicallyPrecedes(key) { low = mid + 1 } else { high = mid }
+            }
+            var out: [String] = []
+            while low < sorted.count {
+                let found = word(sorted[low])
+                guard found.starts(with: key) else { break }
+                out.append(String(decoding: found, as: UTF8.self))
+                low += 1
+            }
+            return out
+        }
+    }
     func rank(_ word: String) -> Int? {
         guard let i = find(word) else { return nil }
         return ranks.map { Int($0[i]) } ?? i + 1
@@ -209,6 +240,14 @@ public final class NameKnowledge: NameKnowing, @unchecked Sendable {
     private var everyday: PackedWords?
 
     public func isEveryday(_ word: String) -> Bool? {
+        everydayList().map { $0.contains(word) }
+    }
+
+    public func everyday(withPrefix prefix: String) -> [String]? {
+        everydayList().map { $0.words(withPrefix: prefix) }
+    }
+
+    private func everydayList() -> PackedWords? {
         lock.lock()
         if !everydayLoaded {
             everyday = Self.unpack(load("everyday")).flatMap { PackedWords(data: $0, ranked: false) }
@@ -216,7 +255,7 @@ public final class NameKnowledge: NameKnowing, @unchecked Sendable {
         }
         let list = everyday
         lock.unlock()
-        return list.map { $0.contains(word) }
+        return list
     }
 
     /// Fix CAU-279: the shipped word list, ranked, on first need, once for the process (about 0.6 MB).

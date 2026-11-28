@@ -139,7 +139,10 @@ struct RoleSurnamePlaceRulesTests {
         for probe in probes {
             let now = run(probe.text, typed: probe.typed).sent
             let all = Self.words(probe.text)
-            let hiddenThen = all.subtracting(Self.words(probe.sent)).filter { !Ordinary.isRole($0) }
+            // CAU-264, CAU-301: what those fixes mean to show too (`Arzt Schlüssel`: an everyday word the tagger alone read as a name).
+            let hiddenThen = all.subtracting(Self.words(probe.sent)).filter { !Ordinary.isRole($0)
+                && !NounsDaysCapitalsTyposRulesTests.meantToShow($0, text: probe.text)
+                && !NounsDaysCapitalsTyposRulesTests.shownWithMeant($0, text: probe.text, sent: probe.sent) }
             let hiddenNow = all.subtracting(Self.words(now))
             #expect(hiddenThen.isSubset(of: hiddenNow), "typed \(probe.typed): \(probe.text) ⇒ 1.1.7 \(probe.sent), now \(now)")
         }
