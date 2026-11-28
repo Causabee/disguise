@@ -1124,3 +1124,13 @@ public struct RuleFinder: NameFinding {
         return kept.sorted { $0.entity.start < $1.entity.start }
     }
 }
+
+extension RuleFinder {
+    /// Fix CAU-324: the finder `LabelWords` asks whether a word ends like a town, with the lists it is given. Made here,
+    /// where every finder is made (F021 AC-8); it finds nothing itself.
+    static func forLabels(lists: any NameKnowing) -> RuleFinder {
+        var finder = RuleFinder(runsTagger: false)
+        finder.opinion = SecondOpinion(lists: lists)
+        return finder
+    }
+}
