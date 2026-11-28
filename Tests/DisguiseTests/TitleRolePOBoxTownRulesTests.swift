@@ -404,9 +404,11 @@ struct TitleRolePOBoxTownRulesTests {
 
     struct Probe: Codable { var text: String; var typed: Bool; var sent: String }
 
-    /// The words 1.1.8 hid that go as written now: `PO box` with no number after it (case 2).
+    /// The words 1.1.8 hid that go as written now: `PO box` with no number after it (case 2), and since
+    /// CAU-286 the care words with no title before them (`Treffen in Reha`, `We met in Pflege`).
     static func meantToShow(_ word: String, in text: String) -> Bool {
-        ["PO", "Box"].contains(word) && text.range(of: #"\bP\.?O\.? [Bb]ox(?![ \t]*:?[ \t]*\d)"#, options: .regularExpression) != nil
+        if CareWordsFirstNameRulesTests.meantToShow(word, in: text) { return true }
+        return ["PO", "Box"].contains(word) && text.range(of: #"\bP\.?O\.? [Bb]ox(?![ \t]*:?[ \t]*\d)"#, options: .regularExpression) != nil
     }
 
     /// Against 1.1.8's own output on the same kind of device: recorded from a clean 141aef6 on the Mac

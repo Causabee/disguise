@@ -171,6 +171,9 @@ public enum LookAlikeNames {
         for word in order where word.count >= 3 {
             let key = word.lowercased()
             if allowed.contains(key) || ordinary.contains(key) { continue }
+            // Fix CAU-286: a care word or an aid (`Physio`, `Osteo`, `Rollator`, `kiga`) is no name, though no
+            // dictionary may know it; after a title it is one still (`Frau Physio`, `herr osteo`).
+            if Ordinary.isCare(word), !afterTitle(at[word] ?? [], in: prose) { continue }
             // An abbreviation: `AOK`, `KFZ`. A shouted name is read by its capitalised form.
             if word == word.uppercased(), word.count <= 4 { continue }
             // A word the text itself uses again and again is ordinary.
@@ -223,6 +226,15 @@ public enum LookAlikeNames {
         }
         guard !near.isEmpty else { return false }
         return !anchored || near.contains(where: Ordinary.isSmall)
+    }
+
+    /// A title stands right before one of the places the word stands, with only a space between.
+    static func afterTitle(_ ranges: [Range<String.Index>], in text: String) -> Bool {
+        ranges.contains { range in
+            guard text[..<range.lowerBound].last?.isWhitespace == true,
+                  let word = text[..<range.lowerBound].split(whereSeparator: \.isWhitespace).last else { return false }
+            return Ordinary.isTitle(String(word)) || Ordinary.isTitle(word.trimmingCharacters(in: .punctuationCharacters))
+        }
     }
 
     /// The tagger reads the text with the word capitalised, where it stands, as a person, a place or a company.

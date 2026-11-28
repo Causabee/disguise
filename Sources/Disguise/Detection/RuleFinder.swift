@@ -48,6 +48,7 @@ public struct RuleFinder: NameFinding {
         candidates += taggedPlaces(read, field: field)
         candidates += addressTowns(read, field: field)
         candidates += townsAfterWord(read, field: field)
+        candidates += firstNamesAfterWord(read, field: field)
         candidates += Shapes.candidates(in: text, field: field)
         candidates += fileNames(in: text, field: field)
         let admitted = candidates.compactMap { Gate.admit($0, typed: typed, words: words) }
@@ -159,6 +160,13 @@ public struct RuleFinder: NameFinding {
         let token = read.tokens[i]
         guard token.capital, !Ordinary.neverAlone(token.text), !Self.labels.contains(token.text.lowercased()) else { return false }
         return read.taggedPerson(i) || opinion.isFirstName(token.text)
+    }
+
+    /// Fix CAU-286: a care word the first-name list holds, as 1.1.9 read it beside a name (`Hort Quellbach`).
+    func isCareFirstName(_ i: Int, in read: Reading) -> Bool {
+        let token = read.tokens[i]
+        guard token.capital, Ordinary.isCare(token.text), !Ordinary.isKindWord(token.text), !Self.labels.contains(token.text.lowercased()) else { return false }
+        return read.taggedPerson(i) || opinion.lists.isFirstName(token.text) == true
     }
 
     /// Fix, 28 Nov 2026: the word after a role, with no title between, is a name (`Ordinary.isNameAfterRole`).
@@ -321,9 +329,12 @@ public struct RuleFinder: NameFinding {
         for i in tokens.indices.dropLast() {
             let first = tokens[i], second = tokens[i + 1]
             guard read.joined(i + 1), !first.dot, second.capital, second.text.count >= 2, !read.inCode(i), !read.inCode(i + 1) else { continue }
-            guard !read.afterArticle(i), isFirstName(i, in: read) else { continue }
+            // Fix CAU-286: a care word that is a first name on the list too (`Hort`, `Reha`, `Ergo`) is no first name
+            // now, but the name after it is found as before, without it: `Hort [Person A]`, as 1.1.9 hid `Hort Quellbach`.
+            let careLead = isCareFirstName(i, in: read)
+            guard !read.afterArticle(i), careLead || isFirstName(i, in: read) else { continue }
             if Ordinary.isSmall(second.text) || Ordinary.isTitle(second.withDot) || Ordinary.isGreeting(second.text) || Ordinary.isKindWord(second.text)
-                || Ordinary.isKin(second.text) { continue }
+                || Ordinary.isKin(second.text) || Ordinary.isCare(second.text) { continue }
             if Ordinary.isCommon(second.text), !Ordinary.isCalendar(second.text) { continue }
             // A code, not a surname: `M-RW`, `KFZ`.
             if !second.text.contains(where: \.isLowercase), second.text.count <= 4 { continue }
@@ -340,7 +351,7 @@ public struct RuleFinder: NameFinding {
             // Mittwoch ist meine Schwester“ went out with the day and came back with a stranger's surname.
             if read.opens(i), !read.taggedPerson(i), !Ordinary.isCalendar(second.text), Ordinary.knows(second.text, words: words) == true,
                !read.tagged.contains(where: { $0.range.contains(first.range.lowerBound) && $0.range.upperBound >= second.range.upperBound }) { continue }
-            let range = first.range.lowerBound..<second.range.upperBound
+            let range = (careLead ? second.range.lowerBound : first.range.lowerBound)..<second.range.upperBound
             let at = read.offset(range)
             out.append(Gate.Candidate(kind: .person, text: String(read.text[range]), field: field, start: at.start, length: at.length,
                                       evidence: [.firstName], rule: .N3))
@@ -671,6 +682,32 @@ public struct RuleFinder: NameFinding {
         return out
     }
 
+    /// The words a lone first name stands after in running text (CAU-279): `infos von …`, `Termin mit …`.
+    static let firstNameBefore: Set<String> = ["von", "mit", "für", "an", "bei", "zu"]
+
+    /// Fix CAU-279: with no names learned yet, `Das sind infos von <first name> zur Ergotherapeutin` went out
+    /// as written unless Apple's tagger read the name. Right after `von`, `mit`, `für`, `an`, `bei` or `zu`, with
+    /// only a space between, a word with a capital that the shipped first-name list holds is a person — when it
+    /// clearly is one (principle 11): not among the shipped list's 30,000 commonest words (`mit Rose`, `im
+    /// Sommer`, `an Bord`; common first names, `Peter`, are left to the tagger, as before), no care word (`von
+    /// Ergo`), no kin word (`an Mama`), no day or month (`von Mai`), and not written all in capitals (`bei
+    /// ERGO`, a company). In a German run only: `an` is an English word too. Shipped lists only, the same on
+    /// every device; a list that cannot be read hides.
+    func firstNamesAfterWord(_ read: Reading, field: Entity.Field) -> [Gate.Candidate] {
+        var out: [Gate.Candidate] = []
+        for i in read.tokens.indices where read.joined(i) {
+            let token = read.tokens[i], word = token.text
+            guard token.capital, word.count >= 3, !Ordinary.isShouted(word), Self.firstNameBefore.contains(read.tokens[i - 1].text.lowercased()),
+                  !read.inCode(i), read.language(token.range.lowerBound) == "de" else { continue }
+            guard !Ordinary.neverAlone(word), !Ordinary.isSetPhrase(word), !EverydayNouns.contains(word), opinion.isFirstName(word),
+                  opinion.isEveryday(word) != true, opinion.isCommonest(word) != true else { continue }
+            let at = read.offset(token.range)
+            out.append(Gate.Candidate(kind: .person, text: word, field: field, start: at.start, length: at.length,
+                                      evidence: [.firstName, .secondOpinion], rule: .L1))
+        }
+        return out
+    }
+
     /// The ends that make a word in running text clearly a town (the owner's "b"), with three letters
     /// or more before them. Not the ends everyday words have as often (`-tal`, `-hof`, `-see`, `-holz`).
     static let proseTownEnds = ["heim", "stadt", "hausen", "dorf", "burg", "berg", "feld", "felde", "furt", "hofen", "ingen", "ow",
@@ -814,7 +851,13 @@ public struct RuleFinder: NameFinding {
         }
         for tag in read.tagged where tag.kind == .organization {
             let inside = read.tokens.indices.filter { tag.range.overlaps(read.tokens[$0].range) }
-            for piece in Self.pieces(of: inside, { read.tokens[$0].text }) {
+            for var piece in Self.pieces(of: inside, { read.tokens[$0].text }) {
+                // Fix CAU-279: a role before a title is a person's, not a firm's: the tagger read `Ergo Frau Sternwald`
+                // as the insurer. The role stays visible, and N2 finds the name after the title (`Ergo Frau [Person A]`).
+                if let lead = piece.first, Ordinary.isCareRole(read.tokens[lead].text) {
+                    while let first = piece.first, piece.count > 1, Ordinary.isCareRole(read.tokens[first].text) { piece.removeFirst() }
+                    if let first = piece.first, Ordinary.isTitle(read.tokens[first].withDot) || Ordinary.isTitle(read.tokens[first].text) { continue }
+                }
                 guard let first = piece.first, let last = piece.last else { continue }
                 if Self.isPOBox(piece, in: read) { continue }
                 let range = read.tokens[first].range.lowerBound..<read.tokens[last].range.upperBound

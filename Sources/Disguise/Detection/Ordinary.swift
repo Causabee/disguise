@@ -72,7 +72,46 @@ enum Ordinary {
         "counsellor", "counselor", "psychologist",
     ])
 
-    static func isRole(_ word: String) -> Bool { roles.contains(key(word)) }
+    /// Fix CAU-279: the short words of care for who treats someone, written before a title or a name
+    /// like a role (`Ergo Frau Sternwald`, `Physio Quellbach`, on a handwritten slip). They stay visible
+    /// and guard the name after them as the other roles do. Not written all in capitals: `ERGO` is an
+    /// insurer's name, and is read as before (`ERGO Versicherung` is a company).
+    static let careRoles: Set<String> = ["physio", "physios", "ergo", "logo", "osteo"]
+
+    static func isRole(_ word: String) -> Bool { roles.contains(key(word)) || isCareRole(word) }
+
+    static func isCareRole(_ word: String) -> Bool { careRoles.contains(key(word)) && !isShouted(word) }
+
+    /// Fix CAU-286: the ordinary words of care and health — the short names of a therapy or a place of
+    /// care (`Reha`, `Pflege`, `Kita`, `Hort`) — and the aids (`Rollator`, `Rollstuhl`, `Hörgerät`). No
+    /// list held `Physio`, `Osteo`, `Rollator` or `Kiga`, so a dictionary that did not know them took them for
+    /// names; Apple's tagger read `Reha` and `Hort` as places, `Rolli` as a person; and `Ergo`, `Reha`, `Hort`
+    /// and `Kita` are on the shipped first-name lists. Now they are never a name or a place alone, on any
+    /// device; after a title they are a name still (`Herr Reha`). Weighed against the surname list: none of
+    /// them is a common surname there (`Hort`, `Rolli`, `Krücken`, `Massage`, `Kur` are rare ones, `Reha` a
+    /// first name, mostly Turkish); a person so named is hidden with a title, or beside a first name. Not
+    /// written all in capitals, as a company writes its name (`ERGO`).
+    static let careWords: Set<String> = careRoles.union([
+        "reha", "pflege", "kita", "kitas", "hort", "kiga", "krippe", "ogs", "tagespflege", "nachtpflege", "kurzzeitpflege",
+        "verhinderungspflege", "hospiz", "kur", "massage", "lymphdrainage", "krankengymnastik", "podologie", "fußpflege",
+        "ergotherapie", "physiotherapie", "logopädie", "psychotherapie", "dialyse", "chemo", "frühförderung", "schulbegleitung",
+        "hausnotruf", "rehasport", "sozialstation",
+        "rollator", "rollatoren", "rollstuhl", "rollstühle", "rolli", "rollis", "hörgerät", "hörgeräte", "gehstock", "gehhilfe",
+        "gehhilfen", "krücke", "krücken", "gehstützen", "unterarmgehstützen", "pflegebett", "treppenlift", "badelift",
+        "badewannenlift", "duschstuhl", "duschhocker", "toilettenstuhl", "toilettensitzerhöhung", "inkontinenzmaterial",
+        "windeln", "einlagen", "brille", "prothese", "orthese", "bandage", "kompressionsstrümpfe", "inhalator",
+        "sauerstoffgerät", "notrufknopf", "blutzuckermessgerät", "blutdruckmessgerät", "pflegehilfsmittel", "hilfsmittel",
+    ])
+
+    /// A care word or an aid (CAU-286), as written: not all in capitals, but a short one of three letters (`OGS`).
+    static func isCare(_ word: String) -> Bool {
+        careWords.contains(key(word)) && (!isShouted(word) || word.count <= 3)
+    }
+
+    /// Written all in capitals, as a company writes its name: `ERGO`.
+    static func isShouted(_ word: String) -> Bool {
+        word.count >= 2 && word == word.uppercased() && word != word.lowercased()
+    }
 
     /// Fix, 28 Nov 2026: the word right after a role that is no title (`Arzt`, `our neighbour`), with no
     /// title between, is a name when it is written with a capital and is a first name, a surname the
@@ -134,7 +173,7 @@ enum Ordinary {
     /// `Arzt` alone went out as `[Person A]`, and `Arzt Ilka` as one person, role and all).
     static func neverAlone(_ word: String) -> Bool {
         isSmall(word) || isTitle(word) || isGreeting(word) || isCalendar(word) || isCommon(word) || isKindWord(word) || isKin(word)
-            || isEveryone(word) || isRole(word)
+            || isEveryone(word) || isRole(word) || isCare(word)
     }
 
     /// The lowercase test: does the dictionary know the word written small? An ordinary German

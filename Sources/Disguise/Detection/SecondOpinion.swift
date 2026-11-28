@@ -54,6 +54,12 @@ struct SecondOpinion: Sendable {
         lists.isEveryday(word)
     }
 
+    /// Fix CAU-279: among the shipped list's 30,000 commonest words, first names among them; nil when it
+    /// cannot be read. Only lets a word after `von`, `mit`, `für` go as written; never raises one.
+    func isCommonest(_ word: String) -> Bool? {
+        lists.isCommonest(word)
+    }
+
     /// Fix, 28 Nov 2026: on the surname list, for the word right after a role, a common word too
     /// (`Arzt Groß`, `Our neighbour Weiß`); the list folds ß to ss. A list that cannot be read says yes.
     func isSurnameAfterRole(_ word: String) -> Bool {
