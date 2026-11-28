@@ -177,6 +177,31 @@ enum Ordinary {
 
     static func isSurnameNoun(_ word: String) -> Bool { surnameNouns.contains(key(word)) }
 
+    /// Fix, 28 Nov 2026: the commonest surnames, chosen by hand from the German counts of bearers (the first hundred or
+    /// so) and a few English ones, each on the shipped surname list. Written small they stay hidden wherever they stand,
+    /// article or not (`ruf weber an`, `richter hat geschrieben`, `der bauer auf dem feld`): a word that is mainly a name.
+    /// The device's dictionary knew some as a word (`weber`, `richter`, `krause`, `winkler`, `koch`, `miller`), so they went
+    /// out on one device and not on another; the shipped surname list carries no count of bearers, so the cut is this list.
+    /// Not the surnames that are mostly everyday words (`klein`, `wolf`, `keller`, `lange`, `ernst`, `frank`, `allen`,
+    /// `moore`): they are read as before. Not the chosen plain nouns (`surnameNouns`).
+    static let commonSurnames: Set<String> = [
+        "müller", "schmidt", "schneider", "fischer", "weber", "meyer", "wagner", "becker", "schulz", "hoffmann", "schäfer",
+        "koch", "bauer", "richter", "schröder", "neumann", "zimmermann", "krüger", "hofmann", "hartmann", "schmitt", "werner",
+        "schmitz", "krause", "meier", "lehmann", "schmid", "schulze", "maier", "köhler", "herrmann", "könig", "walter", "mayer",
+        "huber", "kaiser", "peters", "scholz", "möller", "schubert", "friedrich", "günther", "berger", "winkler", "roth",
+        "beck", "lorenz", "baumann", "franke", "albrecht", "schuster", "simon", "ludwig", "böhm", "kraus", "martin",
+        "schumacher", "krämer", "vogt", "jäger", "otto", "seidel", "heinrich", "brandt", "haas", "schreiber", "schulte",
+        "dietrich", "ziegler", "kuhn", "pohl", "bergmann", "thomas", "voigt", "arnold", "wolff", "pfeiffer", "lindner",
+        "hansen", "beyer", "seifert", "hübner", "kroll", "böttcher", "thiel", "wendt", "wenzel", "ritter", "franz",
+        "kirchner", "lutz", "nowak", "gebhardt", "schütz", "jansen", "kunz", "marx", "lohmann", "köster", "scherer",
+        "smith", "johnson", "williams", "jones", "miller", "wilson", "taylor", "anderson", "jackson", "harris", "thompson",
+        "robinson", "lewis", "scott", "adams", "nelson", "campbell", "mitchell", "roberts", "phillips", "evans", "collins",
+        "edwards", "stewart", "morris", "murphy", "peterson", "kelly", "richardson", "watson", "bennett", "hughes",
+        "davis", "garcia", "martinez",
+    ]
+
+    static func isCommonSurname(_ word: String) -> Bool { commonSurnames.contains(key(word)) && !isSurnameNoun(word) }
+
     /// The articles and pronouns before a noun, and the ends of towns' names, as the rules read them: for the last look (CAU-264).
     static var articles: Set<String> { RuleFinder.Reading.articles }
     static var townEnds: [String] { RuleFinder.townEnds }

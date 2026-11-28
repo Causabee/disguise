@@ -19,6 +19,9 @@ public protocol NameKnowing: Sendable {
     func isCommonest(_ word: String) -> Bool?
     /// Fix CAU-264: the words of the everyday list that open with `prefix`, folded. Nil when it cannot be read.
     func everyday(withPrefix prefix: String) -> [String]?
+    /// Fix, 28 Nov 2026 (a surname written small): the word's rank in the shipped word list (`words.lzfse`), 1 the
+    /// commonest; `Int.max` when it is not on it. Nil when it cannot be read: the rules then hide.
+    func commonestRank(_ word: String) -> Int?
 }
 
 extension NameKnowing {
@@ -26,6 +29,7 @@ extension NameKnowing {
     public func isEveryday(_ word: String) -> Bool? { nil }
     public func isCommonest(_ word: String) -> Bool? { nil }
     public func everyday(withPrefix prefix: String) -> [String]? { nil }
+    public func commonestRank(_ word: String) -> Int? { nil }
 
     /// On either name list. Nil when a list could not be read and the other does not have it.
     public func isName(_ word: String) -> Bool? {
@@ -264,6 +268,10 @@ public final class NameKnowledge: NameKnowing, @unchecked Sendable {
     public static let commonestCount = 30_000
 
     public func isCommonest(_ word: String) -> Bool? {
+        commonestRank(word).map { $0 <= Self.commonestCount }
+    }
+
+    public func commonestRank(_ word: String) -> Int? {
         lock.lock()
         if !commonestLoaded {
             commonest = Self.unpack(load("words")).flatMap { PackedWords(data: $0, ranked: true) }
@@ -271,7 +279,7 @@ public final class NameKnowledge: NameKnowing, @unchecked Sendable {
         }
         let list = commonest
         lock.unlock()
-        return list.map { ($0.rank(word) ?? .max) <= Self.commonestCount }
+        return list.map { $0.rank(word) ?? .max }
     }
 
     public var counts: (first: Int, last: Int) { let n = names(); return (n.0?.count ?? 0, n.1?.count ?? 0) }

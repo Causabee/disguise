@@ -180,6 +180,8 @@ public enum LookAlikeNames {
             if lowered[key, default: 0] >= 5 { continue }
             if Pseudonymizer.isListed(word) || Pseudonymizer.particles.contains(key) { continue }
             if let known, known.standIn(for: word) != nil { continue }
+            // Fix, 28 Nov 2026: a surname written small, by the shipped lists, before the dictionary is asked (`ruf weber an`).
+            if surnameWrittenSmall(word, at: at[word] ?? [], in: prose, names: names) { out.append(word); continue }
             let asked = word == word.uppercased() ? word.prefix(1) + word.dropFirst().lowercased() : word
             guard let knows = words.knows(String(asked)) else { return [] }
             if knows { continue }
@@ -196,6 +198,36 @@ public enum LookAlikeNames {
             out.append(word)
         }
         return out
+    }
+
+    /// Fix, 28 Nov 2026: a word written small that is mainly a surname, decided by the shipped lists only and never by the
+    /// device's dictionary, so every device sends the same text. One of the commonest surnames (`Ordinary.commonSurnames`)
+    /// wherever it stands, article or not: `ruf weber an`, `mit winkler gesprochen`, `richter hat geschrieben`. And right
+    /// after a title of a person (`frau`, `herr`, `dr.`, `mrs`; not a role or a rank, `nachbarin`, `graf`), a word the
+    /// shipped surname list holds that is not among the 2,000 commonest words of the shipped word list (`bei frau klein
+    /// anrufen`, `herr schwarz`; not `frau nicht`, `herr kam`, which the surname list holds too), and never a word that is
+    /// no name alone. The dictionary knew `weber`, `richter`, `krause`, `winkler` as words on the Mac, `scholz` too on the
+    /// iPhone simulator, and let them out.
+    static func surnameWrittenSmall(_ word: String, at ranges: [Range<String.Index>], in text: String, names: any NameKnowing) -> Bool {
+        guard word.count >= 3, word == word.lowercased(), !word.contains("-") else { return false }
+        if Ordinary.isCommonSurname(word) { return true }
+        guard afterPersonTitle(ranges, in: text), !Ordinary.neverAlone(word), !Ordinary.isSurnameNoun(word) else { return false }
+        let capital = word.prefix(1).uppercased() + word.dropFirst()
+        guard names.isSurname(capital) == true else { return false }
+        return (names.commonestRank(word) ?? 0) > 2_000
+    }
+
+    /// The titles of a person, as written before a name: `Herr`, `Frau`, `Dr.`, `Prof.`, `Mr`, `Mrs`, `Ms`.
+    static let personTitles: Set<String> = ["herr", "herrn", "hr", "frau", "fr", "frl", "dr", "prof", "mr", "mrs", "ms", "miss",
+                                            "mister", "madame", "monsieur", "mme", "mlle"]
+
+    /// A title of a person stands right before one of the places the word stands, with only a space between.
+    static func afterPersonTitle(_ ranges: [Range<String.Index>], in text: String) -> Bool {
+        ranges.contains { range in
+            guard text[..<range.lowerBound].last?.isWhitespace == true,
+                  let word = text[..<range.lowerBound].split(whereSeparator: \.isWhitespace).last else { return false }
+            return personTitles.contains(word.lowercased().trimmingCharacters(in: .punctuationCharacters))
+        }
     }
 
     /// CAU-258: a word written small is an ordinary word, not a name, when the dictionary knows it
