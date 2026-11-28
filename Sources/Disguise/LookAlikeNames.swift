@@ -214,11 +214,13 @@ public enum LookAlikeNames {
         guard afterPersonTitle(ranges, in: text), !Ordinary.neverAlone(word), !Ordinary.isSurnameNoun(word) else { return false }
         let capital = word.prefix(1).uppercased() + word.dropFirst()
         guard names.isSurname(capital) == true else { return false }
-        return (names.commonestRank(word) ?? 0) > 2_000
+        // A word list that cannot be read hides (the review).
+        return (names.commonestRank(word) ?? .max) > 2_000
     }
 
-    /// The titles of a person, as written before a name: `Herr`, `Frau`, `Dr.`, `Prof.`, `Mr`, `Mrs`, `Ms`.
-    static let personTitles: Set<String> = ["herr", "herrn", "hr", "frau", "fr", "frl", "dr", "prof", "mr", "mrs", "ms", "miss",
+    /// The titles of a person, as written before a name: `Herr`, `Frau`, `Dr.`, `Prof.`, `Mr`, `Mrs`. Not `Fr`, `Hr` and
+    /// `Ms`: Friday, HR and MS as often (`fr muster abholen`; the review).
+    static let personTitles: Set<String> = ["herr", "herrn", "frau", "frl", "dr", "prof", "mr", "mrs", "miss",
                                             "mister", "madame", "monsieur", "mme", "mlle"]
 
     /// A title of a person stands right before one of the places the word stands, with only a space between.

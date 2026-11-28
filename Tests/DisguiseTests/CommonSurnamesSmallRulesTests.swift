@@ -103,6 +103,32 @@ struct CommonSurnamesSmallRulesTests {
         }
     }
 
+    /// The review: `Fr`, `Hr` and `Ms` are Friday, HR and MS as often, and are no title here. The check of this fix says
+    /// nothing after them, so what follows them goes as 1.1.12 had it: the only change to the last look is this check.
+    @Test("The review: after fr, hr or ms the fix says nothing, as 1.1.12 had it (fr muster abholen)")
+    func notAfterFridayHRorMS() {
+        for text in ["fr muster abholen", "hr muster fragen", "ms muster schicken", "Fr muster abholen"] {
+            let ranges = text.ranges(of: "muster")
+            #expect(!LookAlikeNames.surnameWrittenSmall("muster", at: ranges, in: text, names: NameKnowledge.shared), "\(text)")
+            #expect(!LookAlikeNames.afterPersonTitle(ranges, in: text), "\(text)")
+        }
+    }
+
+    /// Lists that say the word is a surname but cannot tell its rank: the word after a title hides (the review).
+    struct NoRanks: NameKnowing {
+        func isFirstName(_ word: String) -> Bool? { false }
+        func isSurname(_ word: String) -> Bool? { true }
+    }
+
+    @Test("The review: a word list that cannot be read hides the word after a title")
+    func unreadableRankHides() {
+        for text in ["bei frau quellmoor anrufen", "herr quellmoor hat angerufen", "call mrs quellmoor tomorrow"] {
+            let found = LookAlikeNames.find(in: text, words: EveryWord(answer: true), names: NoRanks())
+            #expect(found.contains("quellmoor"), "\(text): \(found)")
+            #expect(LookAlikeNames.surnameWrittenSmall("quellmoor", at: text.ranges(of: "quellmoor"), in: text, names: NoRanks()), "\(text)")
+        }
+    }
+
     @Test("Shipped lists only: a dictionary that knows every word, or none, hides the same common surnames")
     func sameOnEveryDevice() {
         for name in Self.surnames {
