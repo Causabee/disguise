@@ -144,6 +144,19 @@ public struct RuleFinder: NameFinding {
             return false
         }
 
+        /// Fix CAU-299: the noun of a set phrase right after `zu` or `nach`, with only a space between: `zu Hause`.
+        func inPhrase(_ i: Int) -> Bool {
+            joined(i) && Ordinary.isPhraseNoun(tokens[i].text, after: tokens[i - 1].text)
+        }
+
+        /// Fix CAU-299: a day, with only a space between, right after a word that says what a business is or
+        /// a care word: `Kita Mo`, `Hort Sa`, `Ltd Do`.
+        func dayAfterKind(_ i: Int) -> Bool {
+            guard joined(i), Ordinary.isDay(tokens[i].text) else { return false }
+            let before = tokens[i - 1].text
+            return Ordinary.isKindWord(before) || Ordinary.isCare(before)
+        }
+
         /// The tagger read this word as (part of) a person.
         func taggedPerson(_ i: Int) -> Bool {
             people.contains { $0.overlaps(tokens[i].range) }
@@ -415,6 +428,13 @@ public struct RuleFinder: NameFinding {
                 // CAU-205: what someone does, before the name, is no part of it: `Ergotherapeutin Dr. Ilka Sternwald`.
                 // Only in front: a surname may be a role word (`Ilka Pfleger`).
                 while let first = piece.first, piece.count > 1, Ordinary.isRole(read.tokens[first].text) { piece.removeFirst() }
+                // Fix CAU-299: `zu Hause`, `nach Hause` are no name, nor part of one (`Familie Quellbach zu Hause`).
+                while let last = piece.last, read.inPhrase(last) {
+                    piece.removeLast()
+                    if let particle = piece.last, particle == last - 1 { piece.removeLast() }
+                }
+                // Fix CAU-299: a day after a kind word or a care word is no name, nor part of one (`Hort Sa`, `Kur Mo`).
+                while let last = piece.last, read.dayAfterKind(last) { piece.removeLast() }
                 // The review of CAU-279: a day right after a role is no name (`Physio Sonntag`, `Arzt Do`).
                 if piece.count == 1, Ordinary.isDay(read.tokens[piece[0]].text), piece[0] > 0, read.joined(piece[0]),
                    Ordinary.isRole(read.tokens[piece[0] - 1].text) { continue }
@@ -604,6 +624,12 @@ public struct RuleFinder: NameFinding {
                     while let first = piece.first, piece.count > 1, Ordinary.isRole(read.tokens[first].text) { piece.removeFirst() }
                     if let first = piece.first, Ordinary.isTitle(read.tokens[first].withDot) || Ordinary.isTitle(read.tokens[first].text) { continue }
                 }
+                // Fix CAU-299: `nach Hause` is no place, nor a day after a care word (`Psychotherapie Sa`).
+                while let last = piece.last, read.inPhrase(last) {
+                    piece.removeLast()
+                    if let particle = piece.last, particle == last - 1 { piece.removeLast() }
+                }
+                while let last = piece.last, read.dayAfterKind(last) { piece.removeLast() }
                 guard let first = piece.first, let last = piece.last else { continue }
                 if piece.count == 1, read.afterArticle(first) { continue }
                 let range = read.tokens[first].range.lowerBound..<read.tokens[last].range.upperBound
@@ -703,7 +729,7 @@ public struct RuleFinder: NameFinding {
         for i in read.tokens.indices where read.joined(i) {
             let token = read.tokens[i], word = token.text
             guard token.capital, word.count >= 3, !Ordinary.isShouted(word), Self.firstNameBefore.contains(read.tokens[i - 1].text.lowercased()),
-                  !read.inCode(i), read.language(token.range.lowerBound) == "de" else { continue }
+                  !read.inCode(i), !read.inPhrase(i), read.language(token.range.lowerBound) == "de" else { continue }
             guard !Ordinary.neverAlone(word), !Ordinary.isSetPhrase(word), !EverydayNouns.contains(word), opinion.isFirstName(word),
                   opinion.isEveryday(word) != true, opinion.isCommonest(word) != true else { continue }
             let at = read.offset(token.range)
@@ -845,7 +871,9 @@ public struct RuleFinder: NameFinding {
             guard Ordinary.isKindWord(tokens[i].text), tokens[i].capital || Self.kindsAfter.contains(k) else { continue }
             // The kind word, then its name: `Werkstatt Sadowski`, `Kanzlei Eisenhut & Partner`, `BKK Hafenwerk`.
             var end = i
-            while end + 1 < tokens.count, near(end + 1), isName(end + 1), end - i < 3, !Self.legalForms.contains(key(end + 1)) { end += 1 }
+            // Fix CAU-299: a day is no business's name (`Termin Kita Mo 9 Uhr`); it ends the name (`[Company A] Mo 9 Uhr` for `Kita Sternwald Mo 9 Uhr`).
+            while end + 1 < tokens.count, near(end + 1), isName(end + 1), !Ordinary.isDay(tokens[end + 1].text), end - i < 3,
+                  !Self.legalForms.contains(key(end + 1)) { end += 1 }
             // CAU-205: a role before a name is a person's (`Steuerberater Frau Quellbach`, `Notar Torvak`): the role
             // stays visible (N2). Only with a firm's sign after it is it a company: `Steuerberater Torvak & Partner`.
             let firm = end > i && (i + 1...end).contains { tokens[$0].gap.contains("&") || Ordinary.isKindWord(tokens[$0].text) && !Ordinary.isRole(tokens[$0].text) }
@@ -864,6 +892,10 @@ public struct RuleFinder: NameFinding {
                     if let first = piece.first, Ordinary.isTitle(read.tokens[first].withDot) || Ordinary.isTitle(read.tokens[first].text) { continue }
                     // The review: a day after the role is no firm (`Physio Do 10:00`).
                     if piece.allSatisfy({ Ordinary.isDay(read.tokens[$0].text) || Ordinary.isCareRole(read.tokens[$0].text) }) { continue }
+                }
+                // Fix CAU-299: after a word that says what a business is, or a care word, a day is no part of its name.
+                if let lead = piece.first, Ordinary.isKindWord(read.tokens[lead].text) || Ordinary.isCare(read.tokens[lead].text) {
+                    while let last = piece.last, piece.count > 1, Ordinary.isDay(read.tokens[last].text) { piece.removeLast() }
                 }
                 guard let first = piece.first, let last = piece.last else { continue }
                 if Self.isPOBox(piece, in: read) { continue }

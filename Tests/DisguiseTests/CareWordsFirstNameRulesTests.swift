@@ -66,9 +66,8 @@ struct CareWordsFirstNameRulesTests {
         for typed in [true, false] {
             for word in Self.careWords {
                 for frame in Self.plainFrames {
-                    // A word that says what a business is (`Kita`, `Physiotherapie`) before `Mo` is read as a firm
-                    // named Mo, as in 1.1.9 (`Termin [Company A] 9 Uhr`): parked, not this fix.
-                    if frame.contains("%@ Mo"), Ordinary.isKindWord(word) { continue }
+                    // CAU-299: `Kita` or `Physiotherapie` before `Mo` was read as a firm named Mo in 1.1.9 and
+                    // 1.1.10 (`Termin [Company A] 9 Uhr`); now the day goes as written, and the frame holds for all.
                     let text = String(format: frame, word)
                     let (_, sent, second, _) = run(text, typed: typed)
                     if !Self.words(sent).contains(word) || second.contains(word) { hidden.append("typed \(typed): \(text) ⇒ \(sent) \(second)") }
@@ -330,6 +329,8 @@ struct CareWordsFirstNameRulesTests {
 
     /// The words 1.1.9 hid that go as written now: the care words, where no title stands right before them.
     static func meantToShow(_ word: String, in text: String) -> Bool {
+        // CAU-299: a day after a kind word or a care word, and `zu Hause` (`Termin Pflegedienst Mo 9 Uhr`, `ich bin zu Hause`).
+        if DayZuHauseRulesTests.meantToShow(word, in: text) { return true }
         // The review: a day right after a care word or a role goes as written (`Termin Hort Mo 9 Uhr`, `Arzt Do 10:00`).
         if dayWords.contains(word) || Ordinary.isDay(word), text.range(of: #"\b\p{L}+ "# + NSRegularExpression.escapedPattern(for: word) + #"\b"#,
                                                                      options: .regularExpression).map({ range in
@@ -379,7 +380,9 @@ struct CareWordsFirstNameRulesTests {
             let now = run(probe.text, typed: probe.typed)
             let all = Self.words(probe.text)
             let hiddenThen = all.subtracting(Self.words(probe.sent)).union(probe.second)
-                .filter { !Self.meantToShow($0, in: probe.text) && !Self.shownWithCareWord($0, then: probe) }
+                .filter { !Self.meantToShow($0, in: probe.text) && !Self.shownWithCareWord($0, then: probe)
+                    // CAU-299: a kind word 1.1.9 hid only inside one stand-in with a day (`Pflegedienst Mo`).
+                    && !DayZuHauseRulesTests.shownWithDay($0, then: probe) }
             let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
             if !hiddenThen.isSubset(of: hiddenNow) {
                 lost.append("typed \(probe.typed): \(probe.text) ⇒ 1.1.9 \(probe.sent) \(probe.second), now \(now.sent) \(now.second)")

@@ -103,6 +103,19 @@ enum Ordinary {
         "sauerstoffgerät", "notrufknopf", "blutzuckermessgerät", "blutdruckmessgerät", "pflegehilfsmittel", "hilfsmittel",
     ])
 
+    /// Fix CAU-299: the nouns of set phrases right after `zu` or `nach` — `zu Hause`, `nach Hause`, `von zu
+    /// Hause`, `zu Bett`, `zu Recht`, `zu Tisch`. There they are never a name or a place: in the owner's own
+    /// question Apple's tagger read `Hause` of `Wir sind zu Hause` as a person, and the typed question keeps
+    /// the tagger's lone guess. After a title they are a name still (`Herr Hause`).
+    static let phraseNouns: [String: Set<String>] = [
+        "zu": ["hause", "haus", "fuß", "fuss", "ende", "besuch", "gast", "mittag", "abend", "bett", "hilfe", "recht", "tisch"],
+        "nach": ["hause", "haus"],
+    ]
+
+    static func isPhraseNoun(_ word: String, after before: String) -> Bool {
+        phraseNouns[key(before)]?.contains(key(word)) == true && word.first?.isUppercase == true && !isShouted(word)
+    }
+
     /// A care word or an aid (CAU-286), as written: not all in capitals, but a short one of three letters (`OGS`).
     static func isCare(_ word: String) -> Bool {
         careWords.contains(key(word)) && (!isShouted(word) || word.count <= 3)
