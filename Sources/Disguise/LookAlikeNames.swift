@@ -215,9 +215,10 @@ public enum LookAlikeNames {
                   text[..<range.lowerBound].last?.isWhitespace == true else { return nil }
             return (String(word), word.lowercased().trimmingCharacters(in: .punctuationCharacters))
         }
-        // Fix CAU-264: a noun on the surname list only, one of the shipped list's everyday words, with an article right
+        // Fix CAU-264: one of the plain nouns the surname list holds too (`Ordinary.surnameNouns`), with an article right
         // before it wherever it stands (`bring den kuchen mit`), is a noun, not a name, unless the tagger reads it as one.
-        let surnameNoun = names.isFirstName(capital) == false && names.isSurname(capital) == true && names.isEveryday(capital) == true
+        // Never a surname that is mainly a name (`ruf den schmidt an` stays hidden; the review, 28 Nov 2026).
+        let surnameNoun = Ordinary.isSurnameNoun(word) && names.isFirstName(capital) == false
             && !ranges.isEmpty && before.count == ranges.count && before.allSatisfy { Ordinary.articles.contains($0.key) }
         guard names.isName(capital) == false || surnameNoun else { return false }
         // A street written small is an address, not a noun: `lindenstraße 4`.
@@ -226,8 +227,12 @@ public enum LookAlikeNames {
         if before.contains(where: { Ordinary.isTitle($0.word) || Ordinary.isTitle($0.key) }) { return false }
         let anchored = before.contains { Ordinary.beforePerson.contains($0.key) }
         // Fix CAU-264: the language is the whole text's, and a text that leaves carries Causabee's own lines (the
-        // request's English lines around a German note read the note as English): the other dictionary is asked too.
-        let languages = [language, language == "en" ? "de" : "en"]
+        // request's English lines around a German note read the note as English): the other dictionary is asked too, but
+        // only of a word the shipped lists hold as an everyday word (`heizung`, `hausverwaltung`), so a name a dictionary
+        // knows (`birkenbach`, a town too) is never let out by it (the review, 28 Nov 2026).
+        let shipped = names.isEveryday(capital) == true || EverydayNouns.contains(word) || Ordinary.isKindWord(word) || Ordinary.isCare(word)
+            || Ordinary.isSurnameNoun(word)
+        let languages = shipped ? [language, language == "en" ? "de" : "en"] : [language]
         // A noun written small: the dictionary knows it with its capital, and nothing reads it as a name.
         if !anchored, let known = languages.first(where: { words.knows(capital, language: $0) == true }),
            !readAsName(capital, at: ranges, in: text, language: known) {

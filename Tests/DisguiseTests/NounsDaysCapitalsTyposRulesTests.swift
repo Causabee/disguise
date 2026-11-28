@@ -81,6 +81,44 @@ struct NounsDaysCapitalsTyposRulesTests {
         }
     }
 
+    /// The review, 28 Nov 2026: the rule first let every everyday word on the surname list out after an article, and the
+    /// commonest surnames with it (`ruf den schmidt an`). Only the chosen plain nouns go now.
+    static let commonSurnames = ["müller", "schmidt", "schulz", "scholz", "schmitt", "schmid", "kuhn", "winkler", "schneider",
+                                 "weber", "bauer", "schröder", "zimmermann", "könig", "fischer", "meyer", "wagner", "becker",
+                                 "hoffmann", "richter", "krüger", "krause", "köhler", "lehmann", "hartmann"]
+
+    @Test("Guard: the commonest surnames written small stay hidden after an article, with Causabee's English lines too")
+    func surnamesAfterArticleStay() {
+        var shown: [String] = []
+        // A surname the device's dictionary knows written small (`weber`, `richter`, `krause`, `winkler` on this Mac) never
+        // reaches this rule: 1.1.11 lets it out already, the same way (parked). Printed, and left out here.
+        let known = Self.commonSurnames.filter { SystemWords.shared.knows($0) == true }
+        print("CAU-264 common surnames the dictionary knows written small, out as in 1.1.11: \(known)")
+        for typed in [true, false] {
+            for name in Self.commonSurnames where !known.contains(name) {
+                for frame in ["ruf den %@ an", "mit der %@ telefoniert", "bring den %@ mit", "die %@ hat angerufen", "frag den %@ morgen"] {
+                    let text = String(format: frame, name)
+                    for written in [text, Self.wrapped(text)] where shows(name, in: written, typed: typed) { shown.append("typed \(typed): \(written)") }
+                }
+            }
+        }
+        #expect(shown.isEmpty, "\(shown.count): \(shown.prefix(30))")
+    }
+
+    @Test("CAU-264 · The chosen plain nouns on the surname list go as written after an article; none is a first name")
+    func surnameNounsAfterArticle() {
+        for word in Ordinary.surnameNouns {
+            #expect(NameKnowledge.shared.isFirstName(word) == false && NameKnowledge.shared.isSurname(word) == true, "\(word)")
+            #expect(!Self.commonSurnames.contains(word))
+        }
+        for typed in [true, false] {
+            for word in ["kuchen", "krone", "brot", "honig"] {
+                let text = "bring den \(word) mit"
+                for written in [text, Self.wrapped(text)] { #expect(shows(word, in: written, typed: typed), "typed \(typed): \(written) ⇒ \(run(written, typed: typed))") }
+            }
+        }
+    }
+
     @Test("CAU-264 · A misspelt word with its capital goes as written: Jahresabluss")
     func capitalTypos() {
         var hidden: [String] = []
@@ -130,6 +168,8 @@ struct NounsDaysCapitalsTyposRulesTests {
     @Test("Guard: after a title a holiday is a name: Mr Christmas, Frau Ostern")
     func holidayAfterTitle() {
         for typed in [true, false] {
+            // The review: `Silvester` is a first name as often, and no holiday here.
+            #expect(!shows("Silvester", in: "Hallo Silvester, wie geht es dir?", typed: typed), "\(run("Hallo Silvester, wie geht es dir?", typed: typed))")
             #expect(run("Mr Christmas called.", typed: typed).sent == "Mr [Person A] called.")
             #expect(run("Frau Ostern hat angerufen.", typed: typed).sent == "Frau [Person A] hat angerufen.")
         }
@@ -339,6 +379,22 @@ struct NounsDaysCapitalsTyposRulesTests {
     /// dictionary knows with its capital, a noun on the surname list after an article, and a misspelt word.
     static func meantToShow(_ word: String, in probe: Probe) -> Bool { meantToShow(word, text: probe.text, second: probe.second) }
 
+    /// Ordinary words written small that the last look may let out now: the probes' own (`CAU264Words.writtenSmall`) and
+    /// the must-stay words of the corpora, written small.
+    static let ordinaryWrittenSmall: Set<String> = {
+        var words = Set(CAU264Words.writtenSmall)
+        for file in ["disguise-corpus.jsonl", "disguise-unseen.jsonl"] {
+            guard let text = try? String(contentsOf: F024GoldenTests.fixtures.appendingPathComponent(file), encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                guard let item = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                      let stay = item["stay"] as? [String] else { continue }
+                for phrase in stay { for part in phrase.split(separator: " ") where part == part.lowercased() { words.insert(String(part)) } }
+            }
+        }
+        // Never a word a name list holds (`bauer`, `fischer`), but the chosen plain nouns.
+        return words.filter { NameKnowledge.shared.isName($0) == false || Ordinary.isSurnameNoun($0) }
+    }()
+
     /// The same, for the records of 1.1.7 to 1.1.10 (`second`: what their last look took, where they kept it).
     static func meantToShow(_ word: String, text: String, second: [String] = []) -> Bool {
         let tokens = text.matches(of: /[\p{L}\p{M}]+/).map { String($0.output) }
@@ -357,10 +413,11 @@ struct NounsDaysCapitalsTyposRulesTests {
             return joined.contains("-") && joined.split(separator: "-").contains { $0 == word } && EverydayNouns.contains(joined)
         }) { return true }
         if Ordinary.isShouted(word), Ordinary.isCare(word) { return true }
-        // The last look's words, as 1.1.11 had them in `second`.
+        // The last look's words, as 1.1.11 had them in `second`: by lists the rules do not make (the review), the ordinary
+        // words written small of the probes and the corpora, the chosen plain nouns, the misspelt words tested by name.
         if second.contains(word) {
-            if word == word.lowercased() { return true }
-            if LookAlikeNames.misspelt(word, at: [], in: word, names: NameKnowledge.shared) { return true }
+            if Self.ordinaryWrittenSmall.contains(word) || Ordinary.isSurnameNoun(word) && word == word.lowercased() { return true }
+            if CAU264Words.capitalTypos.contains(word) { return true }
         }
         return false
     }

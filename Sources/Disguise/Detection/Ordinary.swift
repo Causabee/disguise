@@ -157,14 +157,25 @@ enum Ordinary {
 
     /// Fix CAU-264: the holidays. Never a person or a place alone, and never a name after a role (`Call
     /// Mum about Christmas`: Apple's tagger read `Christmas` as a place, and the first-name and surname lists
-    /// hold it); after a title they are a name still (`Mr Christmas`). Not `Nikolaus`: a first name as often.
+    /// hold it); after a title they are a name still (`Mr Christmas`). Not `Nikolaus` and `Silvester`: first names as
+    /// often (`Hallo Silvester,`, the review).
     static let holidays: Set<String> = [
         "christmas", "xmas", "easter", "halloween", "thanksgiving", "weihnachten", "weihnacht", "ostern", "pfingsten",
-        "silvester", "neujahr", "heiligabend", "karfreitag", "ostersonntag", "ostermontag", "pfingstmontag", "fronleichnam",
+        "neujahr", "heiligabend", "karfreitag", "ostersonntag", "ostermontag", "pfingstmontag", "fronleichnam",
         "allerheiligen", "fasching", "karneval", "fastnacht", "advent",
     ]
 
     static func isHoliday(_ word: String) -> Bool { holidays.contains(key(word)) }
+
+    /// Fix CAU-264, the review: plain nouns the shipped surname list holds too, chosen one by one — things, not people,
+    /// and none of them mainly a name. Written small after an article they are the noun (`bring den kuchen mit`). Never
+    /// a surname that is mainly a name (`Müller`, `Schmidt`, `Schulz`, `König`), nor one that is also a first name.
+    static let surnameNouns: Set<String> = [
+        "kuchen", "krone", "brücke", "kurs", "frist", "tape", "mandat", "fieber", "puls", "hecke", "schwindel", "nadel",
+        "kanne", "pfanne", "mantel", "stuhl", "senf", "honig", "zucker", "butter", "milch", "brot",
+    ]
+
+    static func isSurnameNoun(_ word: String) -> Bool { surnameNouns.contains(key(word)) }
 
     /// The articles and pronouns before a noun, and the ends of towns' names, as the rules read them: for the last look (CAU-264).
     static var articles: Set<String> { RuleFinder.Reading.articles }

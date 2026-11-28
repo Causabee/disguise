@@ -19,7 +19,7 @@ enum CAU264Words {
 
     /// Days, their short forms, near days and holidays: never a name after a role (CAU-304).
     static let days = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So", "Montag", "Freitag", "Heute", "Morgen", "Gestern", "Übermorgen",
-                       "Mon", "Fri", "Today", "Tomorrow", "Jan", "Mär", "Weihnachten", "Ostern", "Silvester", "Christmas", "Easter"]
+                       "Mon", "Fri", "Today", "Tomorrow", "Jan", "Mär", "Weihnachten", "Ostern", "Christmas", "Easter"]
 
     /// CAU-301: nouns written after a role on a slip or in a note, the list the everyday nouns are
     /// extended from (`EverydayNouns`). The fix may add any of them to the list.
