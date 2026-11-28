@@ -335,6 +335,8 @@ public struct RuleFinder: NameFinding {
             guard !read.afterArticle(i), careLead || isFirstName(i, in: read) else { continue }
             if Ordinary.isSmall(second.text) || Ordinary.isTitle(second.withDot) || Ordinary.isGreeting(second.text) || Ordinary.isKindWord(second.text)
                 || Ordinary.isKin(second.text) || Ordinary.isCare(second.text) { continue }
+            // The review: after a care word a day is no surname (`Hort Do 16 Uhr`).
+            if careLead, Ordinary.isDay(second.text) { continue }
             if Ordinary.isCommon(second.text), !Ordinary.isCalendar(second.text) { continue }
             // A code, not a surname: `M-RW`, `KFZ`.
             if !second.text.contains(where: \.isLowercase), second.text.count <= 4 { continue }
@@ -413,6 +415,9 @@ public struct RuleFinder: NameFinding {
                 // CAU-205: what someone does, before the name, is no part of it: `Ergotherapeutin Dr. Ilka Sternwald`.
                 // Only in front: a surname may be a role word (`Ilka Pfleger`).
                 while let first = piece.first, piece.count > 1, Ordinary.isRole(read.tokens[first].text) { piece.removeFirst() }
+                // The review of CAU-279: a day right after a role is no name (`Physio Sonntag`, `Arzt Do`).
+                if piece.count == 1, Ordinary.isDay(read.tokens[piece[0]].text), piece[0] > 0, read.joined(piece[0]),
+                   Ordinary.isRole(read.tokens[piece[0] - 1].text) { continue }
                 // A lone word right after an article is a noun: `Ihr Tarif`, `die Nachbarn` (N5's lone-word test).
                 if piece.count == 1, !typed, read.afterArticle(piece[0]) { continue }
                 // L1 with N5 (the lead's reading of 6b): a lone word the tagger read as a person and
@@ -857,6 +862,8 @@ public struct RuleFinder: NameFinding {
                 if let lead = piece.first, Ordinary.isCareRole(read.tokens[lead].text) {
                     while let first = piece.first, piece.count > 1, Ordinary.isCareRole(read.tokens[first].text) { piece.removeFirst() }
                     if let first = piece.first, Ordinary.isTitle(read.tokens[first].withDot) || Ordinary.isTitle(read.tokens[first].text) { continue }
+                    // The review: a day after the role is no firm (`Physio Do 10:00`).
+                    if piece.allSatisfy({ Ordinary.isDay(read.tokens[$0].text) || Ordinary.isCareRole(read.tokens[$0].text) }) { continue }
                 }
                 guard let first = piece.first, let last = piece.last else { continue }
                 if Self.isPOBox(piece, in: read) { continue }

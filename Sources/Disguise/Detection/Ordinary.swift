@@ -121,11 +121,21 @@ enum Ordinary {
     /// ship with the package, so every device answers the same; one that cannot be read hides.
     static func isNameAfterRole(_ word: String, firstName: Bool, opinion: SecondOpinion) -> Bool {
         guard word.first?.isUppercase == true, word.count >= 2, !isSmall(word), !isTitle(word), !isGreeting(word), !isCalendar(word),
-              !isKindWord(word), !isKin(word), !isEveryone(word), !isRole(word) else { return false }
+              !isDay(word), !isKindWord(word), !isKin(word), !isEveryone(word), !isRole(word) else { return false }
         if firstName || opinion.isSurnameAfterRole(word) { return true }
         // A word of the common list (`Groß`) no surname list holds goes as written.
         return !isCommon(word) && opinion.isEveryday(word) != true
     }
+
+    /// The review of CAU-279: a day, its short form, a month or a near day is never a name after a role
+    /// (`Physio Do 10:00`, `Ergo heute 15 Uhr`, `Arzt Mo`). The calendar list adds the short days and the
+    /// near days only here: elsewhere `Mo`, `So` and `Heute` are read as before.
+    static let days: Set<String> = Pseudonymizer.calendarWords.union([
+        "mo", "di", "mi", "do", "fr", "sa", "so", "heute", "morgen", "gestern", "übermorgen", "vorgestern",
+        "today", "tomorrow", "yesterday", "tonight", "mär", "mrz", "jänner",
+    ])
+
+    static func isDay(_ word: String) -> Bool { days.contains(key(word.hasSuffix(".") ? String(word.dropLast()) : word)) }
 
     /// Everyone greeted at once: "Sehr geehrte Damen und Herren", "Ladies and Gentlemen". No one
     /// alone, and no part of a name (fix, 24 Nov 2026: "Herren" was taken for a person).

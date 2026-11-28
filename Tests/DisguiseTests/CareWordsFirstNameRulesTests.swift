@@ -143,6 +143,42 @@ struct CareWordsFirstNameRulesTests {
         }
     }
 
+    /// The review of the fix: with Physio, Ergo, Logo and Osteo roles, the word after a role was taken for a
+    /// name even when it was a day (`Physio Do 10:00` ⇒ `Physio [Person A] 10:00`). A day, its short form, a
+    /// month, `heute`, `morgen` are never a name after a role. `Arzt Do 10:00` was hidden so in 1.1.9 too; now
+    /// it goes as written: a day, not a name.
+    static let dayWords = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag",
+                           "Sonntag", "Heute", "Morgen", "Gestern", "Übermorgen", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Today",
+                           "Tomorrow", "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez", "Januar", "Dezember"]
+
+    @Test("The review: a day, a month, heute or morgen after a care role or Arzt goes as written")
+    func dayAfterRole() {
+        var hidden: [String] = []
+        for typed in [true, false] {
+            for role in ["Physio", "Ergo", "Logo", "Osteo", "Arzt", "Hausarzt", "Zahnärztin"] {
+                for day in Self.dayWords {
+                    for frame in ["%@ %@ 10:00", "Termin %@ %@ 9 Uhr", "%@ %@", "%@ %@, dann Einkauf."] {
+                        let text = String(format: frame, role, day)
+                        let sent = run(text, typed: typed).sent
+                        if sent != text { hidden.append("typed \(typed): \(text) ⇒ \(sent)") }
+                    }
+                }
+            }
+        }
+        #expect(hidden.isEmpty, "\(hidden.count): \(hidden.prefix(40))")
+    }
+
+    @Test("The review's cases: Physio Do 10:00, Termin Physio Mo 9 Uhr")
+    func reviewCases() {
+        for typed in [true, false] {
+            for text in ["Physio Do 10:00", "Termin Physio Mo 9 Uhr", "Ergo heute 15 Uhr", "Arzt Do 10:00", "Logo Fr 9"] {
+                #expect(run(text, typed: typed).sent == text, "typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)")
+            }
+            // A name after the role is still hidden, the day after it stays.
+            #expect(run("Physio Quellbach Do 10:00", typed: typed).sent == "Physio [Person A] Do 10:00")
+        }
+    }
+
     @Test("Guard: ERGO in capitals, the insurer's name, is read as in 1.1.9: with Versicherung it is a company")
     func ergoTheInsurer() {
         for typed in [true, false] {
@@ -294,6 +330,12 @@ struct CareWordsFirstNameRulesTests {
 
     /// The words 1.1.9 hid that go as written now: the care words, where no title stands right before them.
     static func meantToShow(_ word: String, in text: String) -> Bool {
+        // The review: a day right after a care word or a role goes as written (`Termin Hort Mo 9 Uhr`, `Arzt Do 10:00`).
+        if dayWords.contains(word) || Ordinary.isDay(word), text.range(of: #"\b\p{L}+ "# + NSRegularExpression.escapedPattern(for: word) + #"\b"#,
+                                                                     options: .regularExpression).map({ range in
+            let before = text[range].split(separator: " ").first.map(String.init) ?? ""
+            return Ordinary.isCare(before) || Ordinary.isRole(before)
+        }) == true { return true }
         guard Ordinary.isCare(word) || Ordinary.isCare(word.prefix(1).uppercased() + word.dropFirst()) else { return false }
         return text.range(of: #"(?i)\b(herr|herrn|frau|dr\.|prof\.)\s+"# + NSRegularExpression.escapedPattern(for: word) + #"\b"#,
                           options: .regularExpression) == nil
