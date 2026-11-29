@@ -102,6 +102,8 @@ enum Ordinary {
         "elektriker", "elektrikerin", "installateur", "installateurin", "monteur", "monteurin", "dachdecker", "fliesenleger",
         "mechaniker", "mechanikerin", "friseur", "friseurin", "kosmetikerin", "postbote", "postbotin", "handwerkerin", "malerin",
         "tischlerin", "schreinerin",
+        // Fix CAU-341: a role that is an adjective, in its forms.
+        "sachverständige", "sachverständiger", "sachverständigen",
     ]).union(listOnlyRoles)
 
     /// Fix CAU-337, the review: the English roles of CAU-337. After them the word is a name only when a shipped name list
@@ -138,7 +140,59 @@ enum Ordinary {
 
     static func isNobility(_ word: String) -> Bool { nobility.contains(key(word)) }
 
-    static func isRole(_ word: String) -> Bool { roles.contains(key(word)) || isCareRole(word) }
+    static func isRole(_ word: String) -> Bool { roles.contains(key(word)) || isCareRole(word) || isRoleForm(word) }
+
+    /// Fix CAU-341: the ends of German roles. A compound that ends in one, three letters or more before it, is a role
+    /// (`Neurochirurg`, `Grundschullehrerin`, `Heimleiterin`, `Pflegeleitung`, `Finanzberater`). Only ends that name a person
+    /// as often as a thing never: not `-helfer` (`Einschlafhelfer`), `-assistent` (`Sprachassistent`), `-manager`
+    /// (`Passwortmanager`), `-verwalter`, `-trainer` (`Hometrainer`), `-kraft` (`Wasserkraft`), `-meister` (surnames end so).
+    static let roleEnds = [
+        "arzt", "ärztin", "chirurg", "chirurgin", "lehrer", "lehrerin", "leiter", "leiterin", "leitung", "therapeut", "therapeutin",
+        "pfleger", "pflegerin", "berater", "beraterin", "psychologe", "psychologin", "psychiater", "psychiaterin", "pädagoge",
+        "pädagogin", "erzieher", "erzieherin", "betreuer", "betreuerin", "sanitäter", "sanitäterin", "logopäde", "logopädin",
+        "bearbeiter", "bearbeiterin", "gutachter", "gutachterin", "techniker", "technikerin", "referent", "referentin",
+        "dozent", "dozentin", "trainerin",
+    ]
+
+    /// Fix CAU-341: the ladders, pipes and lines that end as a role does (`Trittleiter`, `Halbleiter`, `Tonleiter`,
+    /// `Wasserleitung`, `Oberleitung`), `Begleitung` (`Schulbegleitung` is a care word), and the words a verb's particle
+    /// leads (`Einleitung`, `Umleitung`, `Anleitung`, `Blitzableiter`).
+    static let thingFronts: [String: [String]] = [
+        "leiter": ["tritt", "steh", "feuer", "strick", "halb", "ton", "wasser", "strom", "gas", "rohr"],
+        "leitung": ["wasser", "strom", "gas", "rohr", "ober", "beg"],
+    ]
+    static let verbParticles: [String] = ["an", "ab", "ein", "um", "zu", "über", "weiter", "durch", "aus", "her", "fort", "rück", "ver"]
+
+    /// Fix CAU-341: a role in another form than the list holds — a plural or a case of a listed role (`Hausärzte`,
+    /// `Logopäden`, `Erzieherinnen`, `Kollegen`), or a compound of a role's end (`roleEnds`), and of these the plural too
+    /// (`Kinderärzte`, `Projektleiterinnen`). As `Arzt` is: the surname after it is hidden, the role stays readable. Never a
+    /// word of the shipped first-name or surname list, nor a common surname: a name made so is still a name; a list that
+    /// cannot be read says no role. Not the ladders and pipes (`thingFronts`). Shipped lists only, the same on every device.
+    static func isRoleForm(_ word: String) -> Bool {
+        let lower = key(word)
+        guard lower.count >= 5, !roles.contains(lower), word.first?.isLetter == true else { return false }
+        var forms = [lower]
+        for (end, cut) in [("innen", 3), ("en", 2), ("en", 1), ("n", 1), ("e", 1)] where lower.hasSuffix(end) {
+            forms.append(String(lower.dropLast(cut)))
+        }
+        forms = forms.map { $0.hasSuffix("ärzte") ? String($0.dropLast(5)) + "arzt" : $0 }
+        guard forms.contains(where: { roles.contains($0) || isRoleCompound($0) }) else { return false }
+        let written = lower.prefix(1).uppercased() + lower.dropFirst()
+        let lists = NameKnowledge.shared
+        return lists.isFirstName(written) == false && lists.isSurname(written) == false
+            && lists.isSurname(written.replacingOccurrences(of: "ß", with: "ss")) == false && !isCommonSurname(written)
+    }
+
+    private static func isRoleCompound(_ lower: String) -> Bool {
+        guard let end = roleEnds.filter({ lower.hasSuffix($0) && lower.count >= $0.count + 3 }).max(by: { $0.count < $1.count })
+        else { return false }
+        let front = String(lower.dropLast(end.count))
+        if let things = thingFronts[end] {
+            if things.contains(where: { front.hasSuffix($0) }) { return false }
+            if verbParticles.contains(where: { front.hasSuffix($0) }) { return false }
+        }
+        return true
+    }
 
     static func isCareRole(_ word: String) -> Bool { careRoles.contains(key(word)) && !isShouted(word) }
 
