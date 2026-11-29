@@ -56,6 +56,7 @@ public struct RuleFinder: NameFinding {
         candidates += townsAfterWord(read, field: field)
         candidates += firstNamesAfterWord(read, field: field)
         candidates += firstNamesAfterPlaceWord(read, field: field)
+        candidates += surnamesAfterWord(read, field: field)
         candidates += Shapes.candidates(in: text, field: field)
         candidates += fileNames(in: text, field: field)
         let admitted = candidates.compactMap { candidate in
@@ -912,6 +913,40 @@ public struct RuleFinder: NameFinding {
         return out
     }
 
+    /// The words a lone surname stands after in running text (CAU-336): `Termin mit …`, `Brief von …`.
+    static let surnameBefore: Set<String> = ["mit", "für", "bei", "von"]
+
+    /// Fix CAU-336: a lone surname of the shipped list right after `mit`, `für`, `bei` or `von` was hidden only where the Mac's
+    /// tagger read it (`Es geht mit Riester weiter.`); on the iPhone it went out. Now a word there, with only a space between,
+    /// written with a capital, is a person when it clearly is a surname (principle 11): on the shipped surname list and on no
+    /// other shipped list — not on the first-name list (the rule above reads those), not among the 50,000 words of the shipped
+    /// word list nor on the everyday lists (`mit Klingel`, `mit Termin`), no set phrase, care word, day or title, not in
+    /// capitals (`bei ERGO`) — or one of the commonest surnames chosen by hand (`bei Krause`). Not the test of a compound of
+    /// everyday words the town rule reads: surnames are made so as often (`Grobschmidt`, `Hardung`). In a German run only.
+    /// Shipped lists only, the same on every device; a list that cannot be read says nothing.
+    func surnamesAfterWord(_ read: Reading, field: Entity.Field) -> [Gate.Candidate] {
+        var out: [Gate.Candidate] = []
+        for i in read.tokens.indices where read.joined(i) {
+            let token = read.tokens[i], word = token.text
+            guard token.capital, word.count >= 3, word.contains(where: \.isLowercase), !Ordinary.isShouted(word),
+                  Self.surnameBefore.contains(read.tokens[i - 1].text.lowercased()), !read.inCode(i), !read.inPhrase(i),
+                  read.language(token.range.lowerBound) == "de" else { continue }
+            guard !Ordinary.neverAlone(word), !Ordinary.isSetPhrase(word), !Ordinary.isDay(word), !Ordinary.isHoliday(word),
+                  !Ordinary.isSurnameNoun(word), !EverydayNouns.contains(word), opinion.lists.isFirstName(word) == false else { continue }
+            let spelled = [word, word.replacingOccurrences(of: "ß", with: "ss")]
+            let clear = spelled.contains(where: { opinion.lists.isSurname($0) == true }) && opinion.lists.isEveryday(word) == false
+                && (opinion.lists.commonestRank(word) ?? 0) > Self.wordListCount
+            guard clear || Ordinary.isCommonSurname(word) else { continue }
+            let at = read.offset(token.range)
+            out.append(Gate.Candidate(kind: .person, text: word, field: field, start: at.start, length: at.length,
+                                      evidence: [.secondOpinion, .label], rule: .L1))
+        }
+        return out
+    }
+
+    /// The words of the shipped word list, ranked: a word past them is on none of them.
+    static let wordListCount = 50_000
+
     /// Fix CAU-334: right after `in`, `aus` or `nach`, a first name of the shipped list went out on the iPhone, where Apple's
     /// tagger did not read it, and was hidden as a place on the Mac, where it did (`Gruß aus Mina`, `In Mina war es kalt`).
     /// Now a word there, with a capital, that the shipped first-name list holds is a place, with the guards of the rule
@@ -1109,6 +1144,9 @@ public struct RuleFinder: NameFinding {
                 if piece.count == 1, everydayNounAlone(first, in: read) { continue }
                 if piece.count == 2, Ordinary.isRole(read.tokens[first].text), !Ordinary.isTitle(read.tokens[first].text),
                    everydayNounAlone(last, in: read) { continue }
+                // Fix CAU-337: nor a role and a day (`Psychiatrist Sa`), as CAU-304 reads a day after every role.
+                if piece.count == 2, Ordinary.isRole(read.tokens[first].text), !Ordinary.isTitle(read.tokens[first].text),
+                   Ordinary.isDay(read.tokens[last].text) || Ordinary.isHoliday(read.tokens[last].text) { continue }
                 let range = read.tokens[first].range.lowerBound..<read.tokens[last].range.upperBound
                 let at = read.offset(range)
                 out.append(Gate.Candidate(kind: .organization, text: String(read.text[range]), field: field, start: at.start, length: at.length,

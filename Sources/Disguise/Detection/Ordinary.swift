@@ -72,6 +72,40 @@ enum Ordinary {
         "counsellor", "counselor", "psychologist",
         // Fix CAU-333: `Chef Kaiser`, `Chefin Müller` went out where the tagger did not read the surname.
         "chef", "chefin",
+        // Fix CAU-337: roles no list held let the surname after them out (`Chefarzt Kaiser`, `Lehrerin Sternwald`). Plain
+        // roles, as `Arzt`: the word after them is a name when a shipped list says so. Not a word of the first-name list
+        // (`Nanny`, `Matron`), nor a common surname (`Lehrer`, `Richter`, `Gärtner`): a name made of one is still a name. Not a
+        // word 1.1.11 read as a name after a role (`Arzt Putzhilfe`).
+        // Medical and care.
+        "chefarzt", "chefärztin", "oberarzt", "oberärztin", "assistenzarzt", "assistenzärztin", "stationsarzt", "stationsärztin",
+        "notarzt", "notärztin", "amtsarzt", "amtsärztin", "betriebsarzt", "betriebsärztin", "hautarzt", "hautärztin",
+        "internist", "internistin", "chirurg", "chirurgin", "urologe", "urologin", "kardiologe", "kardiologin", "gynäkologe",
+        "gynäkologin", "radiologe", "radiologin", "anästhesist", "anästhesistin", "psychiater", "psychiaterin", "osteopath",
+        "osteopathin", "podologe", "podologin", "masseur", "masseurin", "sanitäter", "sanitäterin", "optiker", "optikerin",
+        "hörakustiker", "hörakustikerin", "pflegefachkraft", "pflegedienstleiter", "pflegedienstleiterin", "pflegedienstleitung",
+        "stationsleitung", "stationsleiter", "stationsleiterin", "pflegeberater", "pflegeberaterin", "fallmanager",
+        "fallmanagerin", "haushaltshilfe", "putzfrau", "tagesmutter", "tagesvater",
+        // School and childcare.
+        "lehrerin", "sportlehrer", "sportlehrerin", "musiklehrer", "musiklehrerin", "mathelehrer", "mathelehrerin",
+        "deutschlehrer", "deutschlehrerin", "fachlehrer", "fachlehrerin", "rektor", "rektorin", "konrektor", "konrektorin",
+        "schulleiter", "schulleiterin", "schulleitung", "direktor", "direktorin", "referendar", "referendarin", "tutorin",
+        "schulsozialarbeiter", "schulsozialarbeiterin", "schulbegleiter", "schulbegleiterin", "integrationshelfer",
+        "integrationshelferin", "kitaleitung", "kitaleiter", "kitaleiterin", "trainerin", "professorin", "dozent", "dozentin",
+        "fahrlehrer", "fahrlehrerin", "nachhilfelehrer", "nachhilfelehrerin",
+        // Office and offices.
+        "abteilungsleiter", "abteilungsleiterin", "teamleiter", "teamleiterin", "vorgesetzter", "vorgesetzte",
+        "geschäftsführer", "geschäftsführerin", "sekretärin", "personaler", "personalerin", "berater", "beraterin",
+        "kundenberater", "kundenberaterin", "bankberater", "bankberaterin", "bürgermeisterin", "pfarrerin", "richterin",
+        "polizist", "polizistin", "kommissar", "kommissarin", "gerichtsvollzieher", "gerichtsvollzieherin", "mitarbeiter",
+        "mitarbeiterin", "ausbilder", "ausbilderin", "assistent", "assistentin",
+        // Trade.
+        "elektriker", "elektrikerin", "installateur", "installateurin", "monteur", "monteurin", "dachdecker", "fliesenleger",
+        "mechaniker", "mechanikerin", "friseur", "friseurin", "kosmetikerin", "postbote", "postbotin", "handwerkerin", "malerin",
+        "tischlerin", "schreinerin",
+        // English.
+        "surgeon", "consultant", "physician", "paediatrician", "pediatrician", "psychiatrist", "optician", "pharmacist",
+        "headteacher", "headmaster", "headmistress", "principal", "childminder", "landlady", "manager", "plumber",
+        "electrician", "builder", "mechanic", "colleague", "secretary", "receptionist", "cleaner", "hairdresser", "coach",
     ])
 
     /// Fix CAU-279: the short words of care for who treats someone, written before a title or a name
