@@ -1176,7 +1176,7 @@ public struct Pseudonymizer: Sendable {
         // F042: learned with the stance on and no rule's evidence (the gate's is set in `learnAdmitted`): placed by the
         // rules over the name alone; a place, whatever found it, unless its word is a first name.
         var placed: Placed?
-        // What the gate admitted carries its own placing, read in its context (`RuleFinder.placing`); a postal city's town is placed here.
+        // What the gate admitted carries its own placing, read in its context by the rules; a postal city's town is placed here.
         if Stance.isOn, (kind == .place && (part != nil || !admitted)) || (part == nil && !admitted) { placed = Self.placedWhenLearned(kind, original) }
         add(Entry(kind: kind, original: original, standIn: standIn, partOf: part, formOf: part == nil ? row(formOf) : nil, placed: placed))
         return standIn
