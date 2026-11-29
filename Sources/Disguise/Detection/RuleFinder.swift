@@ -13,6 +13,8 @@ public struct RuleFinder: NameFinding {
     public var typed = false
     var words: any WordKnowledge = SystemWords.shared
     var opinion = SecondOpinion()
+    /// F042: read as with the stance on, whatever the app set (`Placing.of`, through `Detection.placing`).
+    var forcesStance = false
 
     public init(language: NLLanguage? = nil, runsTagger: Bool = true) {
         self.language = language
@@ -59,10 +61,163 @@ public struct RuleFinder: NameFinding {
         candidates += surnamesAfterWord(read, field: field)
         candidates += Shapes.candidates(in: text, field: field)
         candidates += fileNames(in: text, field: field)
-        let admitted = candidates.compactMap { candidate in
+        // F042, decision 2: read only with the stance on, so a list of 1.1.18 finds what it found.
+        let stance = forcesStance || Stance.isOn
+        if stance { candidates += tradeFirms(read, field: field) + bodies(read, field: field) }
+        var admitted = candidates.compactMap { candidate in
             Gate.admit(candidate, typed: typed, words: words).map { settledKind($0, candidate, in: read) }
         }
-        return Self.resolvingOverlaps(admitted)
+        guard stance else { return Self.resolvingOverlaps(admitted) }
+        // What found the same span of the same kind is one find: its evidence together, so the tagger's reading of an
+        // insurer does not hide the word that placed it (`Techniker Krankenkasse`).
+        var evidence: [String: Set<Gate.Evidence>] = [:]
+        func spot(_ item: Gate.Admitted) -> String { "\(item.entity.field.rawValue)|\(item.entity.start)|\(item.entity.length)|\(item.entity.kind.rawValue)" }
+        for item in admitted { evidence[spot(item), default: []].formUnion(item.evidence) }
+        for i in admitted.indices { admitted[i].evidence = evidence[spot(admitted[i])] ?? admitted[i].evidence }
+        // A firm named after a person is one firm: the person inside it is not a find of its own (`Physio Lehmann`).
+        let firms = admitted.filter { $0.evidence.contains(.tradeWord) }.map(\.entity)
+        admitted.removeAll { item in
+            item.entity.kind == .person && firms.contains { $0.field == item.entity.field && $0.range.lowerBound <= item.entity.range.lowerBound
+                && $0.range.upperBound >= item.entity.range.upperBound }
+        }
+        return placing(Self.resolvingOverlaps(admitted), in: text)
+    }
+
+    // MARK: F042 · what the rules are sure of
+
+    /// F042: each find with what the rules were sure of (`Entity.placed`), with the stance on. An organisation only
+    /// from a legal form, a kind word, a trade word or a sender's company, never from the tagger alone, and never
+    /// with a title or a first name of the list in it. Every place but a first-name word. A phone number of a
+    /// firm's form (0800 …), or one in the same line as a placed organisation with no person or title in that line,
+    /// and never a mobile number.
+    func placing(_ found: [Gate.Admitted], in text: String) -> [Gate.Admitted] {
+        var out = found
+        for i in out.indices {
+            let entity = out[i].entity
+            switch entity.kind {
+            case .organization:
+                guard !out[i].evidence.isDisjoint(with: [.legalForm, .kindWord, .tradeWord]) else { continue }
+                let words = Pseudonymizer.words(entity.text).map { $0.trimmingCharacters(in: .punctuationCharacters) }
+                if words.contains(where: { Ordinary.isTitle($0) || Ordinary.isTitle($0 + ".") }) { continue }
+                if words.contains(where: { opinion.isFirstName($0) && !Ordinary.isKindWord($0) && !TradeWords.isLeading($0) }) { continue }
+                out[i].entity.placed = .organisation
+            case .place:
+                if Placing.isPlaceWord(entity.text, opinion: opinion) { out[i].entity.placed = .place }
+            default:
+                continue
+            }
+        }
+        let ns = text as NSString
+        func line(_ entity: Entity) -> NSRange {
+            guard entity.length > 0, entity.start + entity.length <= ns.length else { return NSRange(location: NSNotFound, length: 0) }
+            return ns.lineRange(for: NSRange(location: entity.start, length: entity.length))
+        }
+        for i in out.indices where out[i].entity.kind == .phone {
+            let phone = out[i].entity
+            if Numbers.isMobile(phone.text) { continue }
+            if Numbers.isService(phone.text) { out[i].entity.placed = .serviceNumber; continue }
+            let range = line(phone)
+            guard range.location != NSNotFound else { continue }
+            let inLine = out.filter { $0.entity.field == phone.field && $0.entity.length > 0 && NSIntersectionRange(line($0.entity), range).length > 0
+                && NSLocationInRange($0.entity.start, range) }
+            guard inLine.contains(where: { $0.entity.kind == .organization && $0.entity.placed == .organisation }),
+                  !inLine.contains(where: { $0.entity.kind == .person }) else { continue }
+            let words = ns.substring(with: range).split(whereSeparator: { !$0.isLetter && $0 != "." }).map(String.init)
+            if words.contains(where: { Ordinary.isTitle($0) && !Ordinary.isKindWord($0) }) { continue }
+            out[i].entity.placed = .serviceNumber
+        }
+        return out
+    }
+
+    /// F042, AC-11: an insurer or a public body by its word (`Techniker Krankenkasse`, `Finanzamt Quellbrück`, `Agentur für
+    /// Arbeit`) or its well-known short name or brand alone (`hkk`, `Barmer`): one organisation, placed by the word.
+    func bodies(_ read: Reading, field: Entity.Field) -> [Gate.Candidate] {
+        var out: [Gate.Candidate] = []
+        let tokens = read.tokens
+        func add(_ range: Range<String.Index>) {
+            let at = read.offset(range)
+            out.append(Gate.Candidate(kind: .organization, text: String(read.text[range]), field: field, start: at.start, length: at.length,
+                                      evidence: [.tradeWord], rule: .N6))
+        }
+        func isName(_ j: Int) -> Bool {
+            let word = tokens[j].text
+            return tokens[j].capital && !Ordinary.isSmall(word) && !Ordinary.isDay(word) && !Ordinary.isGreeting(word)
+                && !Ordinary.isTitle(tokens[j].withDot) && !Ordinary.isTitle(word) && !opinion.isFirstName(word) && !read.inCode(j)
+                && !(EverydayNouns.contains(word) && !opinion.holdsSurname(word)) && !TradeWords.isBodyWord(word)
+                && !(Ordinary.isCommon(word) && !Ordinary.isKindWord(word))
+        }
+        for i in tokens.indices {
+            let word = tokens[i].text
+            if TradeWords.isBodyWord(word) {
+                var from = i, to = i
+                while from > 0, i - from < 3, read.joined(from), isName(from - 1) { from -= 1 }
+                while to + 1 < tokens.count, to - i < 2, read.joined(to + 1), isName(to + 1) { to += 1 }
+                if from < i || to > i { add(tokens[from].range.lowerBound..<tokens[to].range.upperBound) }
+            } else if TradeWords.isBody(word), word.count >= 2, !read.inCode(i) {
+                add(tokens[i].range)
+            }
+        }
+        for phrase in TradeWords.bodyPhrases {
+            var start = read.text.startIndex
+            while let found = read.text.range(of: phrase, range: start..<read.text.endIndex) {
+                add(found)
+                start = found.upperBound
+            }
+        }
+        return out
+    }
+
+    /// F042, decision 2: a trade or practice word (`TradeWords`), then one to three capitalised words that are no title,
+    /// day, first name or everyday noun: one firm (`Tischlerei Brunner`, `Physio Lehmann`). A name, `&` and `Sohn`,
+    /// `Söhne` or `Partner`, with a trade word after it or none: one firm too (`Fuchs & Sohn Dachdeckerei`). A title or a
+    /// first name after the trade word keeps the person's path (`Physio Dr. Lehmann`, `Physio Anna Lehmann`); an everyday
+    /// noun after it is no firm (`Physio Termin`).
+    func tradeFirms(_ read: Reading, field: Entity.Field) -> [Gate.Candidate] {
+        var out: [Gate.Candidate] = []
+        let tokens = read.tokens
+        func near(_ j: Int) -> Bool {
+            let gap = tokens[j].gap.trimmingCharacters(in: .whitespaces)
+            return read.joined(j) || gap == "&" || gap == "-"
+        }
+        func blocks(_ j: Int) -> Bool {
+            let word = tokens[j].text
+            return Ordinary.isTitle(tokens[j].withDot) || Ordinary.isTitle(word) || Ordinary.anchorsLikeTitle(word) || opinion.isFirstName(word)
+        }
+        func isFirmName(_ j: Int) -> Bool {
+            let word = tokens[j].text
+            guard tokens[j].capital, !Ordinary.isSmall(word), !Ordinary.isDay(word), !Ordinary.isHoliday(word), !Ordinary.isGreeting(word),
+                  !read.inCode(j) else { return false }
+            if EverydayNouns.contains(word) && !opinion.holdsSurname(word) { return false }
+            if everydayNotName(word) { return false }
+            return true
+        }
+        func add(_ from: Int, _ to: Int) {
+            let range = tokens[from].range.lowerBound..<tokens[to].range.upperBound
+            let at = read.offset(range)
+            out.append(Gate.Candidate(kind: .organization, text: String(read.text[range]), field: field, start: at.start, length: at.length,
+                                      evidence: [.tradeWord], rule: .N6))
+        }
+        for i in tokens.indices where TradeWords.isLeading(tokens[i].text) && (tokens[i].capital) {
+            var end = i
+            var person = false
+            while end + 1 < tokens.count, end - i < 3, near(end + 1) {
+                if blocks(end + 1) { person = true; break }
+                guard isFirmName(end + 1) || (end > i && TradeWords.isEnding(tokens[end + 1].text) && tokens[end + 1].gap.contains("&")) else { break }
+                end += 1
+            }
+            if !person, end > i { add(i, end) }
+        }
+        for k in tokens.indices where k > 0 && TradeWords.isEnding(tokens[k].text) && tokens[k].gap.contains("&") {
+            var from = k
+            while from - 1 >= 0, k - from < 3, from == k || read.joined(from), isFirmName(from - 1), !blocks(from - 1),
+                  !TradeWords.isLeading(tokens[from - 1].text) { from -= 1 }
+            guard from < k else { continue }
+            var end = k
+            if end + 1 < tokens.count, read.joined(end + 1), TradeWords.isLeading(tokens[end + 1].text) || Ordinary.isKindWord(tokens[end + 1].text)
+                || tokens[end + 1].text.lowercased().hasSuffix("ei") && tokens[end + 1].capital { end += 1 }
+            add(from, end)
+        }
+        return out
     }
 
     /// Fix CAU-306: a lone word the tagger alone read as a person, admitted, gets a place's stand-in where the text and the
@@ -1204,7 +1359,8 @@ public struct RuleFinder: NameFinding {
                                                  length: at.length, evidence: legal ? [.legalForm] : kind ? [.kindWord] : [.sender], rule: .N7))
             }
         }
-        return Self.resolvingOverlaps(candidates.compactMap { Gate.admit($0, typed: false, words: words) })
+        let admitted = Self.resolvingOverlaps(candidates.compactMap { Gate.admit($0, typed: false, words: words) })
+        return forcesStance || Stance.isOn ? placing(admitted, in: line) : admitted
     }
 
     // MARK: The tagger

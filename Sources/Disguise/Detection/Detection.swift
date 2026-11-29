@@ -39,6 +39,14 @@ public enum Detection {
         }
     }
 
+    /// F042: what the rules find in a name alone, read as with the stance on and no tagger, for `Placing.of`: the same
+    /// on every device, and nothing is learned.
+    static func placing(_ text: String) -> [Entity] {
+        var finder = RuleFinder(runsTagger: false)
+        finder.forcesStance = true
+        return finder.entities(in: text, field: .body)
+    }
+
     /// What the gate admitted, learned into the list (`learnAdmitted`).
     @discardableResult
     public static func learn(_ entities: [Entity], into pseudonymizer: inout Pseudonymizer, vocabulary: Vocabulary = Vocabulary([])) -> [Pseudonymizer.Skip] {

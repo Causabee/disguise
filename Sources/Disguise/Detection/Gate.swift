@@ -9,6 +9,8 @@ enum Gate {
     /// What found a candidate.
     enum Evidence: String, Sendable, CaseIterable {
         case shape, label, title, legalForm, kindWord, firstName, tagger, own, secondOpinion, unknownWord, sender
+        /// F042, decision 2: a trade or practice word before the name (`Tischlerei Brunner`), read only with the stance on.
+        case tradeWord
     }
 
     /// The rule ids of How's table.
@@ -33,6 +35,8 @@ enum Gate {
     struct Admitted: Sendable {
         var entity: Entity
         var rule: Rule
+        /// F042: what found it, for `placed` (`RuleFinder.placing`).
+        var evidence: Set<Evidence> = []
     }
 
     /// The words of a person's span that are its name: not a title, not a particle.
@@ -48,7 +52,7 @@ enum Gate {
         let evidence = candidate.evidence
         func admitted() -> Admitted {
             Admitted(entity: Entity(kind: candidate.kind, text: text, field: candidate.field, start: candidate.start,
-                                    length: candidate.length, source: .rule), rule: candidate.rule)
+                                    length: candidate.length, source: .rule), rule: candidate.rule, evidence: candidate.evidence)
         }
         // N1: the owner's names and each party's are names, always.
         if evidence.contains(.own) { return admitted() }
@@ -102,10 +106,12 @@ enum Gate {
             return admitted()
         case .organization:
             if evidence.contains(.legalForm) { return admitted() }
+            // F042: an insurer's or a public body's short name alone (`hkk`, `AOK`), read with the stance on: the name.
+            if evidence.contains(.tradeWord), Pseudonymizer.words(text).count == 1, TradeWords.isBody(text) { return admitted() }
             let names = Pseudonymizer.words(text).filter { !Ordinary.isKindWord($0) }
             guard !names.isEmpty, !names.allSatisfy({ Ordinary.isSmall($0) || Ordinary.isCalendar($0) }) else { return nil }
             // The kind word beside it is its anchor, as a title is a person's: `Kanzlei Eisenhut`.
-            if evidence.contains(.kindWord) { return admitted() }
+            if evidence.contains(.kindWord) || evidence.contains(.tradeWord) { return admitted() }
             // A company of one ordinary word and no legal form is not hidden alone.
             if names.allSatisfy({ Ordinary.neverAlone($0) || Ordinary.knowsLower($0, words: words) == true }) { return nil }
             return admitted()

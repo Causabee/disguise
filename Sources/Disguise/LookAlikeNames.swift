@@ -180,6 +180,8 @@ public enum LookAlikeNames {
             if lowered[key, default: 0] >= 5 { continue }
             if Pseudonymizer.isListed(word) || Pseudonymizer.particles.contains(key) { continue }
             if let known, known.standIn(for: word) != nil { continue }
+            // F042: a name the owner marked public, which the list may not hold (a lone `hkk`), is left as written too.
+            if PublicNames.covers(word) { continue }
             // Fix, 28 Nov 2026: a surname written small, by the shipped lists, before the dictionary is asked (`ruf weber an`).
             if surnameWrittenSmall(word, at: at[word] ?? [], in: prose, names: names) { out.append(word); continue }
             let asked = word == word.uppercased() ? word.prefix(1) + word.dropFirst().lowercased() : word

@@ -36,14 +36,18 @@ public struct Entity: Codable, Hashable, Sendable {
     public var start: Int
     public var length: Int
     public var source: Source
+    /// F042: what the rules were sure this one is, set only while the stance is on (`Stance`) and only from a rule's
+    /// evidence (and, for a place, from any find): nil for a person, and for everything the rules are not sure of.
+    public var placed: Placed?
 
-    public init(kind: Kind, text: String, field: Field, start: Int, length: Int, source: Source) {
+    public init(kind: Kind, text: String, field: Field, start: Int, length: Int, source: Source, placed: Placed? = nil) {
         self.kind = kind
         self.text = text
         self.field = field
         self.start = start
         self.length = length
         self.source = source
+        self.placed = placed
     }
 
     var range: Range<Int> { start..<(start + length) }

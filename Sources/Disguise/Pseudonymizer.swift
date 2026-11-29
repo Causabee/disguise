@@ -39,17 +39,21 @@ public struct Pseudonymizer: Sendable {
         /// Schüßler`): the row's original. It has the row's stand-in, and no `partOf`, so an older build,
         /// which ignores this key, takes it over as a whole of its own and hides it.
         public var formOf: String?
+        /// F042: what the rules were sure this one is (`Placed`), kept in the list's JSON as `placed`. Written only
+        /// while the stance is on; an older version ignores the key and drops it when it writes its own file.
+        public var placed: Placed?
 
         // F024: the memberwise init, public now that the type lives in its own package.
-        public init(kind: Entity.Kind, original: String, standIn: String, partOf: String? = nil, formOf: String? = nil) {
+        public init(kind: Entity.Kind, original: String, standIn: String, partOf: String? = nil, formOf: String? = nil, placed: Placed? = nil) {
             self.kind = kind
             self.original = original
             self.standIn = standIn
             self.partOf = partOf
             self.formOf = formOf
+            self.placed = placed
         }
 
-        enum CodingKeys: String, CodingKey { case kind, original, standIn = "stand_in", partOf = "part_of", formOf = "form_of" }
+        enum CodingKeys: String, CodingKey { case kind, original, standIn = "stand_in", partOf = "part_of", formOf = "form_of", placed }
     }
 
     /// `mapping.json`: both modes, so a comparison run of one does not throw away the other.
@@ -65,7 +69,9 @@ public struct Pseudonymizer: Sendable {
         /// F020: written by every build that knows `cleaned`, at its first start and with every write
         /// of a list (`MappingFile.write`). A list without it was last written by an older build.
         public var level: Int? = Self.level
-        public static let level = 1
+        /// F042: 2 since disguise 1.2.0, which knows `placed` and the stance. A list a device wrote with a lower
+        /// level, or none, was written by an older build (`NameLists.olderBuild` in the app).
+        public static let level = 2
         /// F021 AC-19: when this device's list was started fresh, built only by the new rules. A key
         /// of the list's own JSON, not of the store: an older build ignores it and drops it when it
         /// writes, so a list without it was built by the old rules — never adopted, and on this
@@ -276,24 +282,74 @@ public struct Pseudonymizer: Sendable {
     /// list, so they are not learned again and a send already out is still put back; the disguise —
     /// and so the check before a send — skips them and their parts: they go out as written.
     public var off: Set<String> = []
+    /// F042: the hashes of the names with an explicit `on` in the list's switches: the owner's "keep private" (or
+    /// the list's own, after a delete). With the stance on, a placed whole goes as written unless it is here.
+    public var kept: Set<String> = []
 
-    public init(mode: Mode, entries: [Entry] = [], off: Set<String> = []) {
+    public init(mode: Mode, entries: [Entry] = [], off: Set<String> = [], kept: Set<String> = []) {
         self.mode = mode
         self.off = off
+        self.kept = kept
         for entry in entries { add(entry) }
     }
 
     /// F022: a list's own entries, with the owner's switches. Every send builds from this.
     /// F027: what goes out as written is read over ways of writing (`Mapping.outAsWritten`).
+    /// F042: with the stance on, an entry of a list from before that no rule placed when it was learned is
+    /// placed now, by the package's own rules over its name (`Placing.of`).
     public init(_ mapping: Mapping, mode: Mode = .placeholder) {
-        self.init(mode: mode, entries: mapping[mode], off: mapping.outAsWritten(mode))
+        var entries = mapping[mode]
+        if Stance.isOn {
+            for i in entries.indices where entries[i].placed == nil {
+                let entry = entries[i]
+                guard entry.partOf == nil || entry.kind == .place else { continue }
+                entries[i].placed = Self.placedWhenLearned(entry.kind, entry.original)
+            }
+        }
+        self.init(mode: mode, entries: entries, off: mapping.outAsWritten(mode), kept: Stance.kept(mapping.switches))
+    }
+
+    /// F042: what a name learned without a rule's evidence is (`learn(kind, text)`: the owner's names, a matter's
+    /// people, another device's entries), read by the package's rules over the name alone.
+    static func placedWhenLearned(_ kind: Entity.Kind, _ original: String) -> Placed? {
+        guard [.organization, .person, .place, .phone].contains(kind) else { return nil }
+        return Placing.of(original, kind: kind)
     }
 
     /// The entries the disguise uses: all but the wholes switched off and their parts — a part a whole
     /// that stays on holds too stays hidden (`NameLists.shed`).
+    /// F042: with the stance on, also all but the placed wholes the owner did not keep private (`Stance.writes`),
+    /// and their parts the same way; of a private address (`50674 Köln`) its town goes as written and its
+    /// postal code stays hidden.
     public var hidden: [Entry] {
-        guard !off.isEmpty else { return entries }
-        return Self.shed(entries, dropped: off)
+        var dropped = off
+        var postal: Set<String> = []
+        var towns: Set<String> = []
+        if Stance.isOn {
+            for entry in entries where Stance.writes(entry, kept: kept) { dropped.insert(Mapping.hashed(entry.original)) }
+            for entry in entries where entry.kind == .postalCity && entry.partOf == nil && !kept.contains(Mapping.hashed(entry.original)) {
+                guard let match = entry.original.firstMatch(of: /^(?:(?:A|CH|D)-)?(\d{4,5})\s+(.+)$/),
+                      let at = index[Self.key(String(match.2))], entries[at].kind == .place, entries[at].placed == .place,
+                      !kept.contains(Mapping.hashed(entries[at].original)) else { continue }
+                let town = entries[at]
+                if let whole = town.partOf, Self.key(whole) == Self.key(entry.original) {
+                    towns.insert(Self.key(town.original))
+                } else if town.partOf != nil || !Stance.writes(town, kept: kept) {
+                    continue
+                }
+                postal.insert(Self.key(entry.original))
+            }
+        }
+        guard !dropped.isEmpty || !postal.isEmpty else { return entries }
+        var out = dropped.isEmpty ? entries : Self.shed(entries, dropped: dropped)
+        if !postal.isEmpty {
+            out.removeAll { entry in
+                let key = Self.key(entry.original)
+                return postal.contains(key) && entry.partOf == nil
+                    || towns.contains(key) && entry.partOf.map { postal.contains(Self.key($0)) } == true
+            }
+        }
+        return out
     }
 
     public func standIn(for original: String) -> String? {
@@ -403,6 +459,11 @@ public struct Pseudonymizer: Sendable {
                 entries[at].partOf = nil
             }
             learn(entity.kind, entity.text)
+            // F042: what the gate's evidence placed is kept with the entry, at once, so this very send follows it.
+            if let placed = entity.placed, Stance.isOn, let at = index[Self.key(entity.text.trimmed)], entries[at].partOf == nil,
+               entries[at].placed == nil, entries[at].kind == entity.kind {
+                entries[at].placed = placed
+            }
         }
         var seen: Set<String> = []
         return (skipped + skippedParts).filter { seen.insert($0.text).inserted }
@@ -1108,7 +1169,11 @@ public struct Pseudonymizer: Sendable {
         let key = Self.key(original)
         func row(_ name: String?) -> String? { name.map { root(of: $0) }.flatMap { Self.key($0) == key ? nil : $0 } }
         let part = row(partOf)
-        add(Entry(kind: kind, original: original, standIn: standIn, partOf: part, formOf: part == nil ? row(formOf) : nil))
+        // F042: learned with the stance on and no rule's evidence (the gate's is set in `learnAdmitted`): placed by the
+        // rules over the name alone; a place, whatever found it, unless its word is a first name.
+        var placed: Placed?
+        if Stance.isOn, kind == .place || (part == nil && !admitted) { placed = Self.placedWhenLearned(kind, original) }
+        add(Entry(kind: kind, original: original, standIn: standIn, partOf: part, formOf: part == nil ? row(formOf) : nil, placed: placed))
         return standIn
     }
 
@@ -1333,6 +1398,13 @@ public struct Pseudonymizer: Sendable {
         var hasher = Hasher()
         for entry in entries { hasher.combine(entry.original); hasher.combine(entry.standIn); hasher.combine(entry.kind.rawValue); hasher.combine(entry.partOf); hasher.combine(entry.formOf) }
         hasher.combine(off.sorted())
+        // F042: what the stance lets go is part of the list's print.
+        let stance = Stance.isOn
+        hasher.combine(stance)
+        if stance {
+            hasher.combine(kept.sorted())
+            for entry in entries { hasher.combine(entry.placed?.rawValue) }
+        }
         hasher.combine(PublicNames.current.sorted())
         hasher.combine(Detection.active.rawValue)
         let print = hasher.finalize()
