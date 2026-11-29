@@ -78,6 +78,12 @@ enum Ordinary {
     /// insurer's name, and is read as before (`ERGO Versicherung` is a company).
     static let careRoles: Set<String> = ["physio", "physios", "ergo", "logo", "osteo"]
 
+    /// The review of CAU-318: the titles of nobility, which are surnames too (`Graf`, `Baron`, `Freiherr`). Right after a care
+    /// word they are the name, not a title (`Kita Graf Antrag`).
+    static let nobility: Set<String> = ["graf", "gräfin", "baron", "baronin", "freiherr", "freifrau", "freiin"]
+
+    static func isNobility(_ word: String) -> Bool { nobility.contains(key(word)) }
+
     static func isRole(_ word: String) -> Bool { roles.contains(key(word)) || isCareRole(word) }
 
     static func isCareRole(_ word: String) -> Bool { careRoles.contains(key(word)) && !isShouted(word) }

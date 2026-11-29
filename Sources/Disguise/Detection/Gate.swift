@@ -63,6 +63,11 @@ enum Gate {
                let last = Pseudonymizer.words(text).last, Ordinary.isTitle(first), !Ordinary.isRole(first), Ordinary.isRole(last) {
                 return admitted()
             }
+            // The review of CAU-318: a title of nobility right after a care word, found as its name (N3): `Pflege [Person A]
+            // Antrag` for `Pflege Graf Antrag`.
+            if candidate.rule == .N3, evidence.contains(.firstName), Pseudonymizer.words(text).count == 1, Ordinary.isNobility(text) {
+                return admitted()
+            }
             let names = nameWords(text)
             guard !names.isEmpty else { return nil }
             // Read with a title in front (`Herr Herren`, `Herr Sehr`): the word after it is a name,

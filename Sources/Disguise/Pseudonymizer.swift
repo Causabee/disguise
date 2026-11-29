@@ -784,6 +784,9 @@ public struct Pseudonymizer: Sendable {
             // name: `Herr Pfleger`, `Herr Nachbar` (a surname, with no other name after it). The finder
             // decides which role words are names there (N2, the surname list); learned, they are hidden.
             if !legacy, tokens.count == 1, !titles.isEmpty, roles.contains(key(first)), titles.contains(where: { !roles.contains(key($0)) }) { break }
+            // The review of CAU-318: a title of nobility alone, which the finder learned as a name after a care word
+            // (`Pflege Graf Antrag`), is the name.
+            if !legacy, tokens.count == 1, titles.isEmpty, Ordinary.isNobility(first) { break }
             if legacy ? Pseudonymizer.isTitle(first) : Pseudonymizer.isListTitle(first) { titles.append(first); tokens.removeFirst() }
             else if let glued = gluedTitle(first) { titles.append(glued.title); tokens[0] = glued.rest }
             else { break }

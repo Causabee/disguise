@@ -125,6 +125,15 @@ enum EverydayNouns {
         "telefonsprechstunde", "terminabsage", "terminkarte", "terminzettel", "theraband", "therapieplatz", "tiefgarage",
         "urlaubsplan", "verbandswechsel", "videosprechstunde", "vorschuss", "wartenummer", "waschkeller", "wasseruhr",
         "wochenbett", "wohnungsschlüssel", "wundkontrolle", "zahnstein", "überweisungsschein", "übungsblatt",
+        // Fix CAU-318: the nouns a slip writes after a title role or Kita (`Notar Termin`, `Kita Antrag`), from the fix's
+        // list-building set (`CAU318Words.nouns`); measured on a held-out set no word here comes from.
+        "termin", "unterlagen", "rechnung", "antrag", "formular", "bescheid", "rückruf", "vertrag", "unterschrift", "gespräch",
+        "brief", "anmeldung", "abrechnung",
+        // The review of CAU-318: after a care word a noun's end alone lets no word out, for surnames end so too (`Ergo
+        // Hartung`). CAU-301's list-building nouns that went as written there by their end alone are listed instead.
+        "auflassung", "einverständniserklärung", "erstberatung", "fangopackung", "füllung", "geburtsvorbereitung",
+        "heizungsablesung", "kursgebühr", "lohnbuchhaltung", "pflegeplanung", "rückbildung", "stillberatung",
+        "terminverschiebung", "umsatzsteuervoranmeldung", "wärmepackung",
     ]
 
     static func contains(_ word: String) -> Bool { words.contains(Pseudonymizer.key(word)) }

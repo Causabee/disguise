@@ -156,7 +156,8 @@
   {
     "field" : "body",
     "found" : [
-      "person:lotta lemke@0+0"
+      "person:lotta lemke@0+0",
+      "person:lemke@0+0"
     ],
     "id" : "disguise-corpus.jsonl#r10.0",
     "placeholder" : "scan-[Person A].jpg",
@@ -384,11 +385,11 @@
       "person:Dorothy@3+7",
       "street:14 Hivemead Road@27+16",
       "phone:+44 20 7946 0123@69+16",
-      "place:Rupert@93+6"
+      "person:Rupert@93+6"
     ],
     "id" : "disguise-corpus.jsonl#r21.2",
-    "placeholder" : "Hi [Person A],\nthe viewing at [Street A] is on Friday. Call me on +[Phone A].\nBest,\n[Place A]",
-    "standin" : "Hi Birgit,\nthe viewing at 42 Lindauer Road is on Friday. Call me on ++44 81 0267 5844.\nBest,\nFriedrichshain"
+    "placeholder" : "Hi [Person A],\nthe viewing at [Street A] is on Friday. Call me on +[Phone A].\nBest,\n[Person B]",
+    "standin" : "Hi Birgit,\nthe viewing at 42 Lindauer Road is on Friday. Call me on ++44 81 0267 5844.\nBest,\nJonas"
   },
   {
     "field" : "from",
@@ -440,11 +441,11 @@
     "field" : "body",
     "found" : [
       "person:Carla@5+5",
-      "place:Bene@89+4"
+      "person:Bene@89+4"
     ],
     "id" : "disguise-corpus.jsonl#r23.2",
-    "placeholder" : "Moin [Person A],\ndie Übergabe ist am Dienstag um 10 Uhr. Ich bringe beide Schlüssel mit.\nGruß [Place A]",
-    "standin" : "Moin Birgit,\ndie Übergabe ist am Dienstag um 10 Uhr. Ich bringe beide Schlüssel mit.\nGruß Friedrichshain"
+    "placeholder" : "Moin [Person A],\ndie Übergabe ist am Dienstag um 10 Uhr. Ich bringe beide Schlüssel mit.\nGruß [Person B]",
+    "standin" : "Moin Birgit,\ndie Übergabe ist am Dienstag um 10 Uhr. Ich bringe beide Schlüssel mit.\nGruß Jonas"
   },
   {
     "field" : "body",
@@ -568,11 +569,11 @@
     "found" : [
       "person:Matthew@3+7",
       "phone:07700 900123@57+12",
-      "place:Eleanor@91+7"
+      "person:Eleanor@91+7"
     ],
     "id" : "disguise-corpus.jsonl#r27.2",
-    "placeholder" : "Hi [Person A],\nthe engineer comes on Thursday. My number is [Phone A] if anything changes.\n[Place A]",
-    "standin" : "Hi Birgit,\nthe engineer comes on Thursday. My number is 07450 571819 if anything changes.\nFriedrichshain"
+    "placeholder" : "Hi [Person A],\nthe engineer comes on Thursday. My number is [Phone A] if anything changes.\n[Person B]",
+    "standin" : "Hi Birgit,\nthe engineer comes on Thursday. My number is 07450 571819 if anything changes.\nJonas"
   },
   {
     "field" : "from",
@@ -587,11 +588,11 @@
   {
     "field" : "subject",
     "found" : [
-      "place:Bello@8+5"
+      "person:Bello@8+5"
     ],
     "id" : "disguise-corpus.jsonl#r28.1",
-    "placeholder" : "Impfung [Place A]",
-    "standin" : "Impfung Friedrichshain"
+    "placeholder" : "Impfung [Person A]",
+    "standin" : "Impfung Birgit"
   },
   {
     "field" : "body",
@@ -1074,12 +1075,12 @@
     "field" : "body",
     "found" : [
       "person:Mats@29+4",
-      "place:Ada@38+3",
+      "person:Ada@38+3",
       "person:Frau Rosenthal@88+14"
     ],
     "id" : "disguise-corpus.jsonl#r52.0",
-    "placeholder" : "Elternbrief\nLiebe Eltern von [Person B] und [Place A],\nder Ausflug ist am Mittwoch. Kosten 12 Euro.\nFrau [Person A]",
-    "standin" : "Elternbrief\nLiebe Eltern von Birgit und Friedrichshain,\nder Ausflug ist am Mittwoch. Kosten 12 Euro.\nFrau Albers"
+    "placeholder" : "Elternbrief\nLiebe Eltern von [Person B] und [Person C],\nder Ausflug ist am Mittwoch. Kosten 12 Euro.\nFrau [Person A]",
+    "standin" : "Elternbrief\nLiebe Eltern von Birgit und Jonas,\nder Ausflug ist am Mittwoch. Kosten 12 Euro.\nFrau Albers"
   },
   {
     "field" : "body",
@@ -1290,11 +1291,11 @@
   {
     "field" : "body",
     "found" : [
-      "place:Henning@17+7"
+      "person:Henning@17+7"
     ],
     "id" : "disguise-corpus.jsonl#r70.0",
-    "placeholder" : "Unterschrift von [Place A] holen",
-    "standin" : "Unterschrift von Friedrichshain holen"
+    "placeholder" : "Unterschrift von [Person A] holen",
+    "standin" : "Unterschrift von Birgit holen"
   },
   {
     "field" : "body",
@@ -1777,11 +1778,11 @@
   {
     "field" : "body",
     "found" : [
-      "place:Chloe@5+5"
+      "person:Chloe@5+5"
     ],
     "id" : "disguise-unseen.jsonl#u06.1",
-    "placeholder" : "Tim, [Place A]",
-    "standin" : "Tim, Friedrichshain"
+    "placeholder" : "Tim, [Person A]",
+    "standin" : "Tim, Birgit"
   },
   {
     "field" : "body",
@@ -2371,12 +2372,11 @@
   {
     "field" : "body",
     "found" : [
-      "place:Vermieter Siegbert@9+18",
-      "person:Brüker@28+6"
+      "person:Siegbert Brüker@19+15"
     ],
     "id" : "detection-tiers.jsonl#t-todo-08.0",
-    "placeholder" : "Miete an [Place A] [Person A] überweisen",
-    "standin" : "Miete an Friedrichshain Birgit überweisen"
+    "placeholder" : "Miete an Vermieter [Person A] überweisen",
+    "standin" : "Miete an Vermieter Birgit Albers überweisen"
   },
   {
     "field" : "body",
@@ -2465,50 +2465,50 @@
   {
     "field" : "body",
     "found" : [
-      "place:Tobias@0+6"
+      "person:Tobias@0+6"
     ],
     "id" : "detection-tiers.jsonl#t-shotchat-03.0",
-    "placeholder" : "[Place A]",
-    "standin" : "Friedrichshain"
+    "placeholder" : "[Person A]",
+    "standin" : "Birgit"
   },
   {
     "field" : "body",
     "found" : [
-      "place:Tobias@0+6"
+      "person:Tobias@0+6"
     ],
     "id" : "detection-tiers.jsonl#t-shotchat-03.1",
-    "placeholder" : "[Place A], Ich",
-    "standin" : "Friedrichshain, Ich"
+    "placeholder" : "[Person A], Ich",
+    "standin" : "Birgit, Ich"
   },
   {
     "field" : "body",
     "found" : [
-      "place:Tobias@0+6",
+      "person:Tobias@0+6",
       "street:Möwenstraße 21@22+14",
       "postalCity:18119 Rostock@38+13",
       "phone:+49 151 0000 2290@59+17"
     ],
     "id" : "detection-tiers.jsonl#t-shotchat-03.2",
-    "placeholder" : "[Place B]: Neue Adresse: [Street A], [Postcode A] [Place A]. Handy +[Phone A]\nIch: Danke, trag ich ein!",
-    "standin" : "Kassel: Neue Adresse: Lindauer Straße 63, 78613 Friedrichshain. Handy ++49 292 3944 1326\nIch: Danke, trag ich ein!"
+    "placeholder" : "[Person A]: Neue Adresse: [Street A], [Postcode A] [Place A]. Handy +[Phone A]\nIch: Danke, trag ich ein!",
+    "standin" : "Birgit: Neue Adresse: Lindauer Straße 63, 78613 Friedrichshain. Handy ++49 292 3944 1326\nIch: Danke, trag ich ein!"
   },
   {
     "field" : "body",
     "found" : [
-
+      "person:Winifred@5+8"
     ],
     "id" : "detection-tiers.jsonl#t-shotchat-04.0",
-    "placeholder" : "Aunt Winifred",
-    "standin" : "Aunt Winifred"
+    "placeholder" : "Aunt [Person A]",
+    "standin" : "Aunt Birgit"
   },
   {
     "field" : "body",
     "found" : [
-      "place:Winifred@5+8"
+      "person:Winifred@5+8"
     ],
     "id" : "detection-tiers.jsonl#t-shotchat-04.1",
-    "placeholder" : "Aunt [Place A], Me",
-    "standin" : "Aunt Friedrichshain, Me"
+    "placeholder" : "Aunt [Person A], Me",
+    "standin" : "Aunt Birgit, Me"
   },
   {
     "field" : "body",
@@ -2785,11 +2785,11 @@
     "field" : "body",
     "found" : [
       "iban:DE55 0127 0718 9839 9582 12@48+27",
-      "place:Lara@95+4"
+      "person:Lara@95+4"
     ],
     "id" : "detection-tiers.jsonl#t-mail-03.2",
-    "placeholder" : "Hallo, anbei der Vertrag. Die Kaution bitte auf [IBAN A] überweisen.\nGrüße, [Place A]",
-    "standin" : "Hallo, anbei der Vertrag. Die Kaution bitte auf DE32 6175 3545 7318 6253 39 überweisen.\nGrüße, Friedrichshain"
+    "placeholder" : "Hallo, anbei der Vertrag. Die Kaution bitte auf [IBAN A] überweisen.\nGrüße, [Person A]",
+    "standin" : "Hallo, anbei der Vertrag. Die Kaution bitte auf DE32 6175 3545 7318 6253 39 überweisen.\nGrüße, Birgit"
   },
   {
     "field" : "from",
@@ -3023,13 +3023,13 @@
     "found" : [
       "person:WARD@0+4",
       "person:FAIRCLOUGH@8+10",
-      "place:STANLEY@20+7",
+      "person:STANLEY@20+7",
       "reference:28/09/1937@32+10",
       "reference:000-482-19@47+10"
     ],
     "id" : "detection-tiers.jsonl#t-photo-06.1",
-    "placeholder" : "[Person A] 4B\n[Person B], [Place A]\nDOB [Nummer A]\nMRN [Nummer B]",
-    "standin" : "Birgit 4B\nJonas, Friedrichshain\nDOB [Nummer A]\nMRN [Nummer B]"
+    "placeholder" : "[Person A] 4B\n[Person B], [Person C]\nDOB [Nummer A]\nMRN [Nummer B]",
+    "standin" : "Birgit 4B\nJonas, Heike\nDOB [Nummer A]\nMRN [Nummer B]"
   },
   {
     "field" : "body",
@@ -3438,11 +3438,11 @@
   {
     "field" : "body",
     "found" : [
-      "place:Kalender@0+8"
+      "person:Kalender@0+8"
     ],
     "id" : "detection-tiers.jsonl#t-shot-08.0",
-    "placeholder" : "[Place A]",
-    "standin" : "Friedrichshain"
+    "placeholder" : "[Person A]",
+    "standin" : "Birgit"
   },
   {
     "field" : "body",

@@ -210,16 +210,23 @@ struct CommonSurnamesSmallRulesTests {
         #expect(probes.count > 30000)
         var lost: [String] = [], more = 0, leaks: [String] = [], newly: [String: Int] = [:]
         let names = Set(Self.surnames)
+        var besideName = Set<String>()
         for probe in probes {
             let now = run(probe.text, typed: probe.typed)
             let all = Self.words(probe.text)
             let then = all.subtracting(Self.words(probe.sent)).union(probe.second)
             let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
-            if !then.isSubset(of: hiddenNow) {
+            // CAU-318: an everyday word after a title role or a care word (`Notar Termin`, `Kita Antrag`).
+            let kept = then.filter { !RoleNounsSameKindRulesTests.meantToShow($0, text: probe.text, hiddenNow: hiddenNow) }
+            if !kept.isSubset(of: hiddenNow) {
                 lost.append("typed \(probe.typed): \(probe.text) ⇒ 1.1.12 \(probe.sent) \(probe.second), now \(now.sent) \(now.second)")
             }
             if hiddenNow.count > then.count { more += 1 }
             for word in hiddenNow.subtracting(then) { newly[word, default: 0] += 1 }
+            // CAU-306: a surname right after a first name the lists hold, hidden now as one person with it (`Ilka Sternwald`).
+            let tokens = probe.text.matches(of: /[\p{L}]+/).map { String($0.output) }
+            for (i, token) in tokens.enumerated() where i > 0 && hiddenNow.contains(token) && !then.contains(token)
+                && NameKnowledge.shared.isFirstName(tokens[i - 1]) == true && hiddenNow.contains(tokens[i - 1]) { besideName.insert(token) }
             if let name = all.first(where: names.contains), !then.contains(name), CommonSurnameWords.surnames.contains(name) {
                 leaks.append(probe.typed ? probe.text : "")
             }
@@ -228,9 +235,14 @@ struct CommonSurnamesSmallRulesTests {
         print("COMMON-SURNAMES 1.1.12 record: \(probes.count) probes; more hidden now in \(more); the leak in 1.1.12, typed: \(leaked.count): \(leaked.prefix(40))")
         print("COMMON-SURNAMES newly hidden words: \(newly.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })")
         // Only the list's surnames are newly hidden, and words the surname list holds right after a title.
-        let other = newly.keys.filter { !Ordinary.isCommonSurname($0) && !CommonSurnameWords.everydaySurnames.contains($0) }.sorted()
+        // CAU-306 (1.1.15): a word the shipped lists hold as a name, which the tagger read as a place, is read as a person now
+        // (`Lasse`, and the made-up `Sternwald` beside a first name); and a stand-in's own word, `Place` of `[Place A]`, when
+        // that stand-in is a person's now.
+        let other = newly.keys.filter { !Ordinary.isCommonSurname($0) && !CommonSurnameWords.everydaySurnames.contains($0)
+            && NameKnowledge.shared.isName($0) != true && !["Place", "Person", "Company"].contains($0) && !besideName.contains($0) }.sorted()
+        print("COMMON-SURNAMES OTHER newly hidden: \(other)")
         #expect(other.isEmpty, "\(other)")
-        for line in lost.prefix(80) { print("COMMON-SURNAMES LOST \(line)") }
+        for line in lost.prefix(80) { print("COMMON-SURNAMES LOST \(line.replacingOccurrences(of: "\n", with: " "))") }
         #expect(lost.isEmpty, "\(lost.count): \(lost.prefix(30))")
     }
 }

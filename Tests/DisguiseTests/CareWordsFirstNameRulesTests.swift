@@ -379,14 +379,17 @@ struct CareWordsFirstNameRulesTests {
         for probe in probes {
             let now = run(probe.text, typed: probe.typed)
             let all = Self.words(probe.text)
+            let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
             let hiddenThen = all.subtracting(Self.words(probe.sent)).union(probe.second)
                 .filter { !Self.meantToShow($0, in: probe.text) && !Self.shownWithCareWord($0, then: probe)
+                    // CAU-318: an everyday word after a title role or a care word (`Notar Termin`, `Kita Antrag`).
+                    && !RoleNounsSameKindRulesTests.meantToShow($0, text: probe.text, hiddenNow: hiddenNow)
+
                     // CAU-299: a kind word 1.1.9 hid only inside one stand-in with a day (`Pflegedienst Mo`).
                     && !DayZuHauseRulesTests.shownWithDay($0, then: probe)
                     // CAU-264, CAU-301, CAU-304: what those fixes mean to show (`REHA`, `Ergo Antrag`, `Notar Mo`).
                     && !NounsDaysCapitalsTyposRulesTests.meantToShow($0, text: probe.text, second: probe.second)
                     && !NounsDaysCapitalsTyposRulesTests.shownWithMeant($0, text: probe.text, sent: probe.sent, second: probe.second) }
-            let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
             if !hiddenThen.isSubset(of: hiddenNow) {
                 lost.append("typed \(probe.typed): \(probe.text) ⇒ 1.1.9 \(probe.sent) \(probe.second), now \(now.sent) \(now.second)")
             }

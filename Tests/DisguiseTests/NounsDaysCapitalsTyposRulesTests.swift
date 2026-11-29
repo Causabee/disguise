@@ -232,8 +232,11 @@ struct NounsDaysCapitalsTyposRulesTests {
         #expect(share <= Self.heldOutBound)
     }
 
-    /// Set from the first run of the fix on the Mac and the simulator (the commit gives both numbers).
-    static let heldOutBound = 0.70
+    /// Set from the first run of the fix on the Mac and the simulator (the commit gives both numbers). Raised to 0.72 by the
+    /// review of CAU-318 (29 Nov 2026): after a care word (`Physio`, `Ergo`) a noun's end alone no longer lets a word out,
+    /// for surnames end so too (`Ergo Hartung`); a held-out noun with such an end that no shipped list holds is hidden there
+    /// now (71.0 % on the Mac). The safe side, by the review's choice.
+    static let heldOutBound = 0.72
 
     @Test("Guard: a made-up surname after every role is hidden")
     func surnamesAfterRole() {
@@ -459,7 +462,8 @@ struct NounsDaysCapitalsTyposRulesTests {
             let all = Self.words(probe.text)
             let then = all.subtracting(Self.words(probe.sent)).union(probe.second)
             let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
-            let kept = then.filter { !Self.meantToShow($0, in: probe) && !Self.shownWithMeant($0, then: probe) }
+            // CAU-318: an everyday word after a title role or a care word (`Notar Termin`, `Kita Antrag`).
+            let kept = then.filter { !Self.meantToShow($0, in: probe) && !Self.shownWithMeant($0, then: probe) && !RoleNounsSameKindRulesTests.meantToShow($0, text: probe.text, hiddenNow: hiddenNow) }
             if !kept.isSubset(of: hiddenNow) {
                 lost.append("typed \(probe.typed): \(probe.text) ⇒ 1.1.11 \(probe.sent) \(probe.second), now \(now.sent) \(now.second)")
             }
