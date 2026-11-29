@@ -37,7 +37,9 @@ struct RolesSurnameAfterWordRulesTests {
         var shown: [String] = [], inFirm: [String] = [], all = 0
         for typed in [true, false] {
             for role in CAU337Words.newRoles {
-                for name in CAU337Words.madeUpSurnames + CAU337Words.listSurnamesAfterRole {
+                // After an English role only a surname of the list (the review): a made-up one goes out, as in 1.1.16.
+                let names = Ordinary.isListOnlyRole(role) ? CAU337Words.listSurnamesAfterRole : CAU337Words.madeUpSurnames + CAU337Words.listSurnamesAfterRole
+                for name in names {
                     for frame in CAU337Words.roleFrames {
                         let text = String(format: frame, role, name)
                         all += 1
@@ -59,7 +61,7 @@ struct RolesSurnameAfterWordRulesTests {
         var shown: [String] = []
         for typed in [true, false] {
             for role in ["Chefarzt", "Oberärztin", "Lehrerin", "Rektor", "Sekretärin", "Elektriker", "plumber", "headteacher"] {
-                for name in ["Sternwald", "Kaiser"] {
+                for name in Ordinary.isListOnlyRole(role) ? ["Kaiser", "Hollenbach"] : ["Sternwald", "Kaiser"] {
                     for out in everyReading("\(role) \(name) morgen", role, name, typed: typed) where Self.words(out).contains(name) {
                         shown.append("typed \(typed): \(role) \(name) morgen ⇒ \(out)")
                     }
@@ -297,21 +299,51 @@ struct RolesSurnameAfterWordRulesTests {
 
     // MARK: The review of CAU-337 · after an English role, measured only
 
+    @Test("The review of CAU-337 · After an English role an English word of work goes as written, a surname of the list is hidden")
+    func englishRoleListOnly() {
+        for typed in [true, false] {
+            for text in ["Manager Excel öffnen", "Builder Pattern erklärt", "Coach Sprint planning"] {
+                #expect(run(text, typed: typed).sent == text, "typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)")
+            }
+            for role in ["Manager", "Builder", "Coach", "plumber"] {
+                for name in CAU337Words.listSurnamesAfterRole {
+                    let text = "\(role) \(name) morgen"
+                    #expect(!shows(name, in: text, typed: typed), "typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)")
+                    for out in everyReading(text, role, name, typed: typed) {
+                        #expect(!Self.words(out).contains(name), "typed \(typed), read: \(text) ⇒ \(out)")
+                    }
+                }
+            }
+        }
+    }
+
     @Test("Measure: an everyday word after an English role: Manager Excel öffnen, Builder Pattern")
     func englishRoleCost() {
-        var hidden: [String] = [], all = 0
+        var hidden: [String] = [], all = 0, byWord: [String: Int] = [:]
         for typed in [true, false] {
             for role in CAU337Words.englishRoles {
                 for word in CAU337Words.englishFollowers {
                     for frame in CAU337Words.englishFrames {
                         let text = String(format: frame, role, word)
                         all += 1
-                        if !shows(word, in: text, typed: typed) { hidden.append("typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)") }
+                        if !shows(word, in: text, typed: typed) { hidden.append("typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)"); byWord[word, default: 0] += 1 }
                     }
                 }
             }
         }
-        print("CAU-337 English role cost: \(all) probes, the word after the role hidden in \(hidden.count): \(hidden.prefix(12))")
+        var heldHidden: [String: Int] = [:], heldAll = 0
+        for typed in [true, false] {
+            for role in CAU337Words.englishRoles {
+                for word in CAU337Words.heldOutEnglishFollowers {
+                    #expect(!Ordinary.isWorkWord(word), "\(word) is no longer held out")
+                    let text = "\(role) \(word) öffnen"
+                    heldAll += 1
+                    if !shows(word, in: text, typed: typed) { heldHidden[word, default: 0] += 1 }
+                }
+            }
+        }
+        print("CAU-337 English role cost, held-out words: \(heldAll) probes, hidden \(heldHidden.values.reduce(0, +)): \(heldHidden.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })")
+        print("CAU-337 English role cost: \(all) probes, the word after the role hidden in \(hidden.count): \(byWord.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })")
     }
 
     // MARK: Against 1.1.16

@@ -114,7 +114,9 @@ struct ChefNounEndSameDeviceRulesTests {
     @Test("Measure: held-out made-up surnames with a noun's end after every role, none goes out")
     func heldOutEndSurnames() {
         var shown: [String] = [], all = 0
-        let roles = CAU333Words.plainRoles + CAU333Words.titleRoles + Ordinary.roles.sorted().map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        // Not the English roles of CAU-337: after them only a word of a shipped name list is hidden (its review).
+        let roles = CAU333Words.plainRoles + CAU333Words.titleRoles
+            + Ordinary.roles.subtracting(Ordinary.listOnlyRoles).sorted().map { $0.prefix(1).uppercased() + $0.dropFirst() }
         for typed in [true, false] {
             for role in Set(roles).sorted() {
                 for name in CAU333Words.heldOutEndSurnames + RoleNounsSameKindRulesTests.surnamesWithNounEnds

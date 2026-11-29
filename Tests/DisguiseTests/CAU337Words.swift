@@ -154,6 +154,10 @@ enum CAU337Words {
                                    "Dashboard", "Workshop", "Feedback", "Login", "Ticket", "Deadline", "Roadmap", "Backlog",
                                    "Training", "Office", "Account"]
     static let englishFrames = ["%@ %@ öffnen", "%@ %@ planning"]
+    /// Held out: English words of work on no line of `Ordinary.workWords`, read only to measure.
+    static let heldOutEnglishFollowers = ["Agenda", "Calendar", "Spreadsheet", "Inbox", "Client", "Customer", "Project", "Portal",
+                                          "Server", "Laptop", "Printer", "Password", "Contract", "Proposal", "Strategy", "Session",
+                                          "Survey", "Template", "Timeline", "Workflow"]
 
     // MARK: The probes
 

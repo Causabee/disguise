@@ -102,11 +102,29 @@ enum Ordinary {
         "elektriker", "elektrikerin", "installateur", "installateurin", "monteur", "monteurin", "dachdecker", "fliesenleger",
         "mechaniker", "mechanikerin", "friseur", "friseurin", "kosmetikerin", "postbote", "postbotin", "handwerkerin", "malerin",
         "tischlerin", "schreinerin",
-        // English.
+    ]).union(listOnlyRoles)
+
+    /// Fix CAU-337, the review: the English roles of CAU-337. After them the word is a name only when a shipped name list
+    /// holds it (`Manager Kaiser`): the everyday list is German, so an English word of work went as a name (`Manager Excel
+    /// öffnen`, `Builder Pattern`: 640 of 1,600 probes). A made-up surname after them goes out, as in 1.1.16.
+    static let listOnlyRoles: Set<String> = [
         "surgeon", "consultant", "physician", "paediatrician", "pediatrician", "psychiatrist", "optician", "pharmacist",
         "headteacher", "headmaster", "headmistress", "principal", "childminder", "landlady", "manager", "plumber",
         "electrician", "builder", "mechanic", "colleague", "secretary", "receptionist", "cleaner", "hairdresser", "coach",
-    ])
+    ]
+
+    static func isListOnlyRole(_ word: String) -> Bool { listOnlyRoles.contains(key(word)) }
+
+    /// Fix CAU-337, the review: English words of work and its tools that a shipped name list holds too (`Sprint`, `Login`,
+    /// `Teams`): after an English role they go as written (`Coach Sprint planning`). Chosen by hand; read only there.
+    static let workWords: Set<String> = [
+        "sprint", "login", "logout", "teams", "slack", "jira", "trello", "asana", "notion", "zoom", "webex", "skype",
+        "word", "powerpoint", "keynote", "sharepoint", "onedrive", "salesforce", "sap", "github", "gitlab", "standup",
+        "retro", "demo", "pitch", "briefing", "kickoff", "offsite", "rota", "shift", "payroll", "invoice", "quote",
+        "budget", "forecast", "target", "release", "backlog", "pipeline", "deploy", "build", "pattern", "review",
+    ]
+
+    static func isWorkWord(_ word: String) -> Bool { workWords.contains(key(word)) }
 
     /// Fix CAU-279: the short words of care for who treats someone, written before a title or a name
     /// like a role (`Ergo Frau Sternwald`, `Physio Quellbach`, on a handwritten slip). They stay visible

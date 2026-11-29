@@ -283,6 +283,12 @@ public struct RuleFinder: NameFinding {
     func isNameAfterRole(_ i: Int, in read: Reading) -> Bool {
         // Fix CAU-301: the tagger alone does not make an everyday word a first name here (`Hausarzt Vergleich`).
         let word = read.tokens[i].text
+        // Fix CAU-337, the review: after an English role of CAU-337, only a word a shipped name list holds (`Manager Kaiser`).
+        if i > 0, Ordinary.isListOnlyRole(read.tokens[i - 1].text) {
+            guard word.first?.isUppercase == true, !read.inCode(i), !Ordinary.neverAlone(word), !Ordinary.isDay(word),
+                  !Ordinary.isHoliday(word), !Ordinary.isSetPhrase(word), !Ordinary.isWorkWord(word) else { return false }
+            return opinion.isFirstName(word) || [word, word.replacingOccurrences(of: "ß", with: "ss")].contains { opinion.lists.isSurname($0) == true }
+        }
         let firstName = isFirstName(i, in: read) && (opinion.isFirstName(word) || !everydayAfterRole(word))
         // The review of CAU-318: after a care word, a noun's end alone makes no word everyday (`Ergo Hartung` is a name);
         // only the shipped lists do (`Ergo Erstgespräch`, `Physio Verordnung`).
