@@ -921,7 +921,8 @@ public struct RuleFinder: NameFinding {
     /// written with a capital, is a person when it clearly is a surname (principle 11): on the shipped surname list and on no
     /// other shipped list — not on the first-name list (the rule above reads those), not among the 50,000 words of the shipped
     /// word list nor on the everyday lists (`mit Klingel`, `mit Termin`), no set phrase, care word, day or title, not in
-    /// capitals (`bei ERGO`) — or one of the commonest surnames chosen by hand (`bei Krause`). Not the test of a compound of
+    /// capitals (`bei ERGO`), no word of health and care (`HealthWords`: `Rezept für Insulin`, `lebt mit Parkinson`, the
+    /// review) — or one of the commonest surnames chosen by hand (`bei Krause`). Not the test of a compound of
     /// everyday words the town rule reads: surnames are made so as often (`Grobschmidt`, `Hardung`). In a German run only.
     /// Shipped lists only, the same on every device; a list that cannot be read says nothing.
     func surnamesAfterWord(_ read: Reading, field: Entity.Field) -> [Gate.Candidate] {
@@ -932,7 +933,8 @@ public struct RuleFinder: NameFinding {
                   Self.surnameBefore.contains(read.tokens[i - 1].text.lowercased()), !read.inCode(i), !read.inPhrase(i),
                   read.language(token.range.lowerBound) == "de" else { continue }
             guard !Ordinary.neverAlone(word), !Ordinary.isSetPhrase(word), !Ordinary.isDay(word), !Ordinary.isHoliday(word),
-                  !Ordinary.isSurnameNoun(word), !EverydayNouns.contains(word), opinion.lists.isFirstName(word) == false else { continue }
+                  !Ordinary.isSurnameNoun(word), !EverydayNouns.contains(word), !HealthWords.contains(word),
+                  opinion.lists.isFirstName(word) == false else { continue }
             let spelled = [word, word.replacingOccurrences(of: "ß", with: "ss")]
             let clear = spelled.contains(where: { opinion.lists.isSurname($0) == true }) && opinion.lists.isEveryday(word) == false
                 && (opinion.lists.commonestRank(word) ?? 0) > Self.wordListCount

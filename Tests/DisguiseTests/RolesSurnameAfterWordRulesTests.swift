@@ -246,6 +246,74 @@ struct RolesSurnameAfterWordRulesTests {
         #expect(share <= 0.03)
     }
 
+    // MARK: The review of CAU-336 · words of health and care
+
+    @Test("The review of CAU-336 · Rezept für Insulin morgen holen, lebt mit Parkinson: a word of health and care goes as written")
+    func healthWordsStay() {
+        let finder = RuleFinder(runsTagger: false)
+        for typed in [true, false] {
+            for word in CAU337Words.reviewHealthWords {
+                for frame in CAU337Words.healthFrames {
+                    let text = String(format: frame, word)
+                    #expect(finder.surnamesAfterWord(RuleFinder.Reading(text: text, finder: finder), field: .body).isEmpty, "\(text)")
+                    // By the shipped lists and a dictionary that knows the words, with no tagger, it goes as written on every
+                    // device; what a device's tagger alone hid in 1.1.16 (`Termin bei Valium` on the Mac) it hides still.
+                    let out = sent(text, knowsAll: true, typed: typed)
+                    #expect(out == text, "typed \(typed): \(text) ⇒ \(out)")
+                }
+            }
+        }
+    }
+
+    @Test("The review of CAU-336 · The words of health and care are folded, on no first-name list, no common surname, no old detail")
+    func healthWordsList() {
+        #expect(HealthWords.words.count >= 300)
+        for word in HealthWords.words {
+            #expect(word == Pseudonymizer.key(word), "\(word)")
+            #expect(NameKnowledge.shared.isFirstName(word.prefix(1).uppercased() + word.dropFirst()) == false, "\(word) is a first name")
+            #expect(!Ordinary.isCommonSurname(word), "\(word) is a common surname")
+            #expect(!F024NamesTests.old.contains(F024NamesTests.hash(word)), "an old detail")
+        }
+    }
+
+    /// The cost: held-out words of health and care, on no line of `HealthWords`, that the rule still takes after mit, für, bei,
+    /// von. Printed, with a bound.
+    @Test("Measure: held-out words of health and care after mit, für, bei, von: the rule takes at most 5 in 100")
+    func heldOutHealthCost() {
+        let finder = RuleFinder(runsTagger: false)
+        var taken: Set<String> = [], probes = 0
+        for word in CAU337Words.heldOutHealthWords {
+            #expect(!HealthWords.contains(word), "\(word) is no longer held out")
+            for prep in CAU337Words.preps {
+                let text = "Es geht \(prep) \(word) weiter."
+                probes += 1
+                if !finder.surnamesAfterWord(RuleFinder.Reading(text: text, finder: finder), field: .body).isEmpty { taken.insert(word) }
+            }
+        }
+        let share = Double(taken.count * CAU337Words.preps.count) / Double(probes)
+        print("CAU-336 held-out health words: the rule takes \(taken.count) of \(CAU337Words.heldOutHealthWords.count) words (\(String(format: "%.1f", share * 100)) % of \(probes) probes): \(taken.sorted())")
+        #expect(share <= 0.05)
+    }
+
+    // MARK: The review of CAU-337 · after an English role, measured only
+
+    @Test("Measure: an everyday word after an English role: Manager Excel öffnen, Builder Pattern")
+    func englishRoleCost() {
+        var hidden: [String] = [], all = 0
+        for typed in [true, false] {
+            for role in CAU337Words.englishRoles {
+                for word in CAU337Words.englishFollowers {
+                    for frame in CAU337Words.englishFrames {
+                        let text = String(format: frame, role, word)
+                        all += 1
+                        if !shows(word, in: text, typed: typed) { hidden.append("typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)") }
+                    }
+                }
+            }
+        }
+        print("CAU-337 English role cost: \(all) probes, the word after the role hidden in \(hidden.count): \(hidden.prefix(12))")
+    }
+
     // MARK: Against 1.1.16
 
     static func record(simulator: Bool = DetectionMeasureTests.isSimulator) throws -> [Probe] {

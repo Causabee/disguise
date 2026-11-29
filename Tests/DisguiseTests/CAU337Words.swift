@@ -122,6 +122,39 @@ enum CAU337Words {
         "Gitarre", "Fußball", "Turnen", "Schwimmen", "Reiten", "Judo", "Karate", "Tanzen", "Ballett", "Chor", "Orchester",
     ]
 
+    // MARK: The review of CAU-336 · words of health and care
+
+    /// The words the review found hidden after mit, für, bei, von: on the shipped surname list, and words of health and care.
+    static let reviewHealthWords = ["Insulin", "Parkinson", "Valium", "Röntgen", "Gips", "Pilates", "Wickel", "Rampe"]
+    static let healthFrames = ["Rezept für %@ morgen holen", "Sie lebt mit %@ seit Jahren.", "Termin bei %@ am Montag",
+                               "Antrag von %@ abgelehnt"]
+
+    /// Held out: words of health and care written after `HealthWords` and on none of its lines (the test checks it); the
+    /// measure of what the rule after mit, für, bei, von still takes there.
+    static let heldOutHealthWords = [
+        "Botox", "Opium", "Codein", "Cannabis", "Methadon", "Lyrica", "Pregabalin", "Gabapentin", "Valsartan", "Candesartan",
+        "Torasemid", "Furosemid", "Lasix", "Spironolacton", "Digitalis", "Digoxin", "Tetanus", "Diphtherie", "Tuberkulose",
+        "Malaria", "Typhus", "Cholera", "Meningitis", "Sepsis", "Lupus", "Fibromyalgie", "Sarkoidose", "Anorexie", "Bulimie",
+        "Psychose", "Schizophrenie", "Legasthenie", "Dyskalkulie", "Stottern", "Kropf", "Warze", "Furunkel", "Abszess", "Fistel",
+        "Hernie", "Leistenbruch", "Hämatom", "Ekzem", "Gelbsucht", "Karies", "Parodontose", "Zahnspange", "Inlay", "Füllung",
+        "Plombe", "Zahnseide", "Mundspülung", "Reiki", "Shiatsu", "Ayurveda", "Klangschale", "Schröpfen", "Blutegel", "Moorbad",
+        "Solebad", "Kinesiotape", "Stoßwelle", "Laser", "Kältekammer", "Eisbad", "Gehbock", "Greifzange", "Strumpfanzieher",
+        "Sitzkissen", "Keilkissen", "Nackenrolle", "Urinal", "Steckbecken", "Badebrett", "Wannensitz", "Rutschbrett",
+        "Drehscheibe", "Elektromobil", "Scooter", "Dreirad", "Treppensteiger", "Codeine", "Shingles", "Measles", "Gout",
+        "Crutches", "Inhaler", "Nebuliser", "Brace", "Tinktur", "Lutschtabletten", "Hustensaft", "Nasenspray",
+        "Augentropfen", "Ohrentropfen", "Wundsalbe", "Brandsalbe", "Kühlpack", "Wärmflasche", "Heizkissen", "Rotlichtlampe",
+    ]
+
+    // MARK: The review of CAU-337 · after an English role, measured only
+
+    static let englishRoles = ["Manager", "Builder", "Coach", "Consultant", "Principal", "Secretary", "Cleaner", "Mechanic",
+                               "Colleague", "Receptionist", "Plumber", "Electrician", "Surgeon", "Physician", "Pharmacist",
+                               "Optician", "Headteacher", "Childminder", "Landlady", "Hairdresser"]
+    static let englishFollowers = ["Excel", "Pattern", "Sprint", "Meeting", "Update", "Review", "Report", "Budget", "Release",
+                                   "Dashboard", "Workshop", "Feedback", "Login", "Ticket", "Deadline", "Roadmap", "Backlog",
+                                   "Training", "Office", "Account"]
+    static let englishFrames = ["%@ %@ öffnen", "%@ %@ planning"]
+
     // MARK: The probes
 
     static func roleLines() -> [String] {
