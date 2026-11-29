@@ -11,6 +11,9 @@ import Testing
 /// `-berater` …), is a role, as `Arzt` is: the surname after it is hidden, the role stays readable. Not a word the shipped
 /// surname or first-name list holds, and not the ladders and pipes that end so (`Trittleiter`, `Wasserleitung`).
 ///
+/// The review: a compound is a role only with a role's front or an everyday word of the shipped lists in front, and only
+/// where it leads a name. A made-up surname with a role's end (`Termin mit Sonnleiter`) is hidden as in 1.1.17.
+///
 /// CAU-342 is measured here, not fixed: a made-up surname on no list after mit, für, bei, von.
 @Suite("Fix CAU-341 · roles in other forms: plurals and compounds", .serialized)
 @MainActor
@@ -71,7 +74,7 @@ struct RoleFormsRulesTests {
     @Test("CAU-341 · The role forms are roles; none is a first name or a surname of the lists")
     func roleFormsAreRoles() {
         for role in CAU341Words.buildRoles {
-            #expect(Ordinary.isRole(role), "\(role)")
+            #expect(Ordinary.isRoleLead(role), "\(role)")
             #expect(NameKnowledge.shared.isFirstName(role) == false, "\(role) is a first name")
         }
         // A word of the surname or first-name list is never a role by its end alone: a name made so is still a name.
@@ -95,7 +98,47 @@ struct RoleFormsRulesTests {
 
     @Test("CAU-341 · Guard: ladders, pipes, a scale and an introduction are no role: Trittleiter, Wasserleitung, Einleitung")
     func thingsAreNoRoles() {
-        for thing in CAU341Words.buildThings { #expect(!Ordinary.isRole(thing), "\(thing)") }
+        for thing in CAU341Words.buildThings { #expect(!Ordinary.isRoleLead(thing), "\(thing)") }
+    }
+
+    // MARK: The review of CAU-341 · a made-up surname with a role's end
+
+    @Test("The review of CAU-341 · The made-up surnames of a role's end are on no shipped list")
+    func roleEndSurnamesOnNoList() {
+        let lists = NameKnowledge.shared
+        for name in CAU341Words.roleEndSurnames {
+            #expect(lists.isSurname(name) == false && lists.isFirstName(name) == false, "\(name) is on a list")
+        }
+    }
+
+    @Test("The review of CAU-341 · A compound is a role only with a role's front or an everyday word in front: Sonnleiter is none")
+    func frontMakesTheRole() {
+        for word in ["Sonnleiter", "Mitterleiter", "Wiesleiter", "Gruberleiter", "Kellarzt", "Pellchirurg", "Mirdozent"] {
+            #expect(!Ordinary.isRoleForm(word), "\(word)")
+        }
+    }
+
+    @Test("The review of CAU-341 · Termin mit Sonnleiter, Brief von Sonnleiter: a made-up surname of a role's end is hidden as in 1.1.17")
+    func roleEndSurnamesStayHidden() throws {
+        let byText = Dictionary(grouping: try Self.record(), by: { "\($0.typed) \($0.text)" })
+        var lost: [String] = [], all = 0, hiddenThen = 0
+        for typed in [true, false] {
+            for name in CAU341Words.roleEndSurnames {
+                for frame in CAU341Words.surnameFrames {
+                    let line = String(format: frame, name)
+                    for text in [line, String(format: CAU341Words.wrapper, line)] {
+                        guard let before = byText["\(typed) \(text)"]?.first else { continue }
+                        all += 1
+                        guard !Self.words(before.sent).contains(name) || before.second.contains(name) else { continue }
+                        hiddenThen += 1
+                        if shows(name, in: text, typed: typed) { lost.append("typed \(typed): \(text) ⇒ \(run(text, typed: typed).sent)") }
+                    }
+                }
+            }
+        }
+        print("CAU-341 made-up surnames of a role's end: \(all) probes, hidden in 1.1.17 \(hiddenThen), shown now of those \(lost.count)")
+        #expect(all > 1000)
+        #expect(lost.isEmpty, "\(lost.count): \(lost.prefix(30))")
     }
 
     // MARK: Measures against 1.1.17
@@ -104,7 +147,7 @@ struct RoleFormsRulesTests {
     func heldOutRoles() throws {
         let byText = Dictionary(grouping: try Self.record(), by: { "\($0.typed) \($0.text)" })
         var then = 0, now = 0, all = 0, still: Set<String> = [], roles = 0
-        for role in CAU341Words.heldOutRoles where Ordinary.isRole(role) { roles += 1 }
+        for role in CAU341Words.heldOutRoles where Ordinary.isRoleLead(role) { roles += 1 }
         for typed in [true, false] {
             for role in CAU341Words.heldOutRoles {
                 for name in Self.names {
@@ -127,7 +170,7 @@ struct RoleFormsRulesTests {
     @Test("Measure: held-out ladders and pipes read as a role, and the words after them")
     func heldOutThingsCost() throws {
         let byText = Dictionary(grouping: try Self.record(), by: { "\($0.typed) \($0.text)" })
-        let asRole = CAU341Words.heldOutThings.filter(Ordinary.isRole)
+        let asRole = CAU341Words.heldOutThings.filter(Ordinary.isRoleLead)
         var more = 0, all = 0, lines: [String] = []
         for typed in [true, false] {
             for thing in CAU341Words.heldOutThings {
@@ -202,15 +245,16 @@ struct RoleFormsRulesTests {
     @Test("Nothing 1.1.17 hid goes out now")
     func nothingLessHiddenThan1117() throws {
         let probes = try Self.record()
-        #expect(probes.count > 10000)
+        #expect(probes.count > 15000)
         var lost: [String] = [], more: [String: Int] = [:]
         for probe in probes {
             let now = run(probe.text, typed: probe.typed)
             let all = Self.words(probe.text)
-            let then = all.subtracting(Self.words(probe.sent)).union(probe.second).filter { word in
-                !Ordinary.isRoleForm(word) && !Self.everydayAfterRoleForm(word, in: probe.text) && !Ordinary.isTitle(word)
-            }
             let hiddenNow = all.subtracting(Self.words(now.sent)).union(now.second)
+            let then = all.subtracting(Self.words(probe.sent)).union(probe.second).filter { word in
+                !Self.roleInSlot(word, in: probe.text, hidden: hiddenNow) && !Self.everydayAfterRoleForm(word, in: probe.text)
+                    && !Ordinary.isTitle(word)
+            }
             if !then.isSubset(of: hiddenNow) {
                 lost.append("typed \(probe.typed): \(probe.text) ⇒ 1.1.17 \(probe.sent) \(probe.second), now \(now.sent) \(now.second)")
             }
@@ -219,6 +263,16 @@ struct RoleFormsRulesTests {
         print("CAU-341 1.1.17 record: \(probes.count) probes; words hidden now that 1.1.17 let out: \(more.values.reduce(0, +)) (\(more.count) words: \(more.sorted { $0.value > $1.value }.prefix(30).map { "\($0.key) \($0.value)" }))")
         for line in lost.prefix(40) { print("CAU-341 LOST \(line.replacingOccurrences(of: "\n", with: " "))") }
         #expect(lost.isEmpty, "\(lost.count): \(lost.prefix(30))")
+    }
+
+    /// The review of CAU-341: a role form is excused only as the role itself, right before the name it guards, which is
+    /// hidden now (`Hausärzte [Person A]`); never as a word elsewhere.
+    static func roleInSlot(_ word: String, in text: String, hidden: Set<String>) -> Bool {
+        let tokens = text.matches(of: /[\p{L}\p{M}]+/).map { String($0.output) }
+        return tokens.indices.contains { i in
+            i + 1 < tokens.count && tokens[i] == word && Ordinary.isRoleForm(word) && tokens[i + 1].first?.isUppercase == true
+                && hidden.contains(tokens[i + 1]) && text.contains("\(word) \(tokens[i + 1])")
+        }
     }
 
     static func everydayAfterRoleForm(_ word: String, in text: String) -> Bool {

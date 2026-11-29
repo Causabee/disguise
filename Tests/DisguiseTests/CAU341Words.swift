@@ -58,6 +58,24 @@ enum CAU341Words {
     static let thingFollowers = ["Reparatur", "Keller", "Baumarkt", "Montag", "Angebot", "Rechnung"]
     static let thingFrames = ["%@ %@ morgen"]
 
+    // MARK: The review of CAU-341 · made-up surnames that end in a role's end
+
+    /// Made-up surnames on no shipped list that end as a role does (`Sonnleiter`): one or two for each end, a few with an
+    /// everyday word in front (`Bergleiter`). Wherever they stand they are hidden at least as in 1.1.17.
+    static let roleEndSurnames = [
+        "Sonnleiter", "Mitterleiter", "Wiesleiter", "Gruberleiter", "Bergleiter", "Hesselleitung", "Kornleitung", "Hollpfleger",
+        "Waldpfleger", "Ostberater", "Wendberater", "Steinarzt", "Kellarzt", "Tollärztin", "Ammerlehrer", "Stadlehrer",
+        "Brucklehrerin", "Pellchirurg", "Wendtherapeut", "Moorerzieher", "Haldbetreuer", "Fennsanitäter", "Kressgutachter",
+        "Vohltechniker", "Gaulreferent", "Mirdozent", "Lindpsychologe", "Raupädagoge", "Rottbearbeiter", "Kesstrainerin",
+        "Hirschberater", "Feldleiter",
+    ]
+
+    /// Where a surname stands alone in a note: after mit, für, bei, von, at a line's start, after a title, a first name, a
+    /// care word or a role.
+    static let surnameFrames = ["Termin mit %@ am Montag", "Brief von %@", "Es geht bei %@ weiter.", "Rechnung für %@ morgen",
+                                "%@ hat angerufen", "Gruß, %@", "Frau %@ kommt morgen", "Ilka %@ ruft an", "Kita %@ morgen",
+                                "Arzt %@ morgen"]
+
     // MARK: CAU-342 · a made-up surname on no list after mit, für, bei, von
 
     static let preps = ["mit", "für", "bei", "von"]
@@ -125,8 +143,14 @@ enum CAU341Words {
         return lines
     }
 
-    /// Each line alone; the role lines' first frame inside Causabee's English lines too.
+    static func surnameLines() -> [String] {
+        roleEndSurnames.flatMap { name in surnameFrames.map { String(format: $0, name) } }
+    }
+
+    /// Each line alone; the role lines' first frame inside Causabee's English lines too; the made-up surnames of a role's end
+    /// alone and inside them.
     static func probes() -> [String] {
         roleLines().flatMap { line in line.hasSuffix(" morgen") ? [line, String(format: wrapper, line)] : [line] } + prepLines()
+            + surnameLines().flatMap { [$0, String(format: wrapper, $0)] }
     }
 }

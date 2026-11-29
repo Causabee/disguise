@@ -356,7 +356,7 @@ public struct RuleFinder: NameFinding {
             let isLabel = Self.labels.contains(key) || (Self.greetingLabels.contains(key) && word.capital)
             // Fix, 28 Nov 2026: a role anchors the name after it too (`Arzt Sternwald`, `Our neighbour Sternwald`),
             // but only a name: with no title between, an everyday noun after it goes as written (`Arzt Termin`).
-            let isRole = Ordinary.isRole(word.text) && !between.contains(key)
+            let isRole = Ordinary.isRoleLead(word.text) && !between.contains(key)
             guard titleWord || isLabel || isRole else { continue }
             // The review of CAU-318: right after a care word, a title of nobility is a surname, part of the name the care word
             // leads, never a title over the noun after it (`Kita Graf Antrag` went out as `Kita Graf [Person A]`).
@@ -387,19 +387,19 @@ public struct RuleFinder: NameFinding {
             guard j < tokens.count else { continue }
             let first = tokens[j]
             // Only roles before the name, no title among them (`Frau`, `Herr`, `Dr.`): the role's own, weaker anchor.
-            let roleOnly = isRole && !titleWord && (i..<j).allSatisfy { Ordinary.isRole(tokens[$0].text) }
+            let roleOnly = isRole && !titleWord && (i..<j).allSatisfy { Ordinary.isRoleLead(tokens[$0].text) }
             if roleOnly {
                 guard isNameAfterRole(j, in: read) else { continue }
             } else if !titleWord && !isLabel { continue }
             // Fix CAU-304: a day or a holiday right after a role that is a title too, with no `Frau`, `Herr` or `Dr.`
             // between, is no name, as after every other role: `Notar Mo`, `Rechtsanwalt Heute`, `Steuerberater Do 10 Uhr`.
             // After such a title it is one still (`Herr Mo`, `Notar Dr. Mo`).
-            if !roleAsName, (i..<j).allSatisfy({ Ordinary.isRole(tokens[$0].text) }), Ordinary.isDay(first.text) || Ordinary.isHoliday(first.text) {
+            if !roleAsName, (i..<j).allSatisfy({ Ordinary.isRoleLead(tokens[$0].text) }), Ordinary.isDay(first.text) || Ordinary.isHoliday(first.text) {
                 continue
             }
             // Fix CAU-318: so is an everyday word on no name list, as after every other role: `Notar Termin`, `Steuerberater
             // Unterlagen`, `Kollegin Dienstplan`. After `Frau`, `Herr` or `Dr.` it is one still (`Notar Dr. Termin`).
-            if !roleAsName, !roleOnly, first.capital, (i..<j).allSatisfy({ Ordinary.isRole(tokens[$0].text) }), everydayNotName(first.text),
+            if !roleAsName, !roleOnly, first.capital, (i..<j).allSatisfy({ Ordinary.isRoleLead(tokens[$0].text) }), everydayNotName(first.text),
                !(isFirstName(j, in: read) && opinion.isFirstName(first.text)) {
                 continue
             }
@@ -447,7 +447,7 @@ public struct RuleFinder: NameFinding {
             // CAU-205: a role guards the name like a title but stays outside it, and visible:
             // `Steuerberater [Person A]`, `Steuerberater Frau [Person A]`. The title after it stays in the name.
             var titleAt = i
-            while titleAt < j, Ordinary.isRole(tokens[titleAt].text) { titleAt += 1 }
+            while titleAt < j, Ordinary.isRoleLead(tokens[titleAt].text) { titleAt += 1 }
             let start = isTitle && !keptOutside ? tokens[titleAt].range.lowerBound : first.range.lowerBound
             let range = start..<tokens[end].range.upperBound
             let at = read.offset(range)
@@ -599,7 +599,7 @@ public struct RuleFinder: NameFinding {
                 while let last = piece.last, piece.count > 1, Ordinary.isKin(read.tokens[last].text) { piece.removeLast() }
                 // CAU-205: what someone does, before the name, is no part of it: `Ergotherapeutin Dr. Ilka Sternwald`.
                 // Only in front: a surname may be a role word (`Ilka Pfleger`).
-                while let first = piece.first, piece.count > 1, Ordinary.isRole(read.tokens[first].text) { piece.removeFirst() }
+                while let first = piece.first, piece.count > 1, Ordinary.isRoleLead(read.tokens[first].text) { piece.removeFirst() }
                 // Fix CAU-299: `zu Hause`, `nach Hause` are no name, nor part of one (`Familie Quellbach zu Hause`).
                 while let last = piece.last, read.inPhrase(last) {
                     piece.removeLast()

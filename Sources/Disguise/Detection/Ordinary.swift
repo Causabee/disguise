@@ -140,7 +140,13 @@ enum Ordinary {
 
     static func isNobility(_ word: String) -> Bool { nobility.contains(key(word)) }
 
-    static func isRole(_ word: String) -> Bool { roles.contains(key(word)) || isCareRole(word) || isRoleForm(word) }
+    static func isRole(_ word: String) -> Bool { roles.contains(key(word)) || isCareRole(word) }
+
+    /// Fix CAU-341, the review: a role, or a role in another form (`isRoleForm`), where it leads a name: it guards the name
+    /// after it and stays readable. Read only where a role leads (`RuleFinder.titled`, and the role cut off a person the
+    /// tagger read). Everywhere else a role form is read as in 1.1.17: alone it is hidden as any word is (`Termin mit
+    /// Sonnleiter`).
+    static func isRoleLead(_ word: String) -> Bool { isRole(word) || isRoleForm(word) }
 
     /// Fix CAU-341: the ends of German roles. A compound that ends in one, three letters or more before it, is a role
     /// (`Neurochirurg`, `Grundschullehrerin`, `Heimleiterin`, `Pflegeleitung`, `Finanzberater`). Only ends that name a person
@@ -165,7 +171,8 @@ enum Ordinary {
 
     /// Fix CAU-341: a role in another form than the list holds — a plural or a case of a listed role (`Hausärzte`,
     /// `Logopäden`, `Erzieherinnen`, `Kollegen`), or a compound of a role's end (`roleEnds`), and of these the plural too
-    /// (`Kinderärzte`, `Projektleiterinnen`). As `Arzt` is: the surname after it is hidden, the role stays readable. Never a
+    /// (`Kinderärzte`, `Projektleiterinnen`). Where it leads a name (`isRoleLead`), as `Arzt` does: the surname after it is
+    /// hidden, the role stays readable; elsewhere it is read as in 1.1.17. The compound needs a role's front (`isRoleFront`). Never a
     /// word of the shipped first-name or surname list, nor a common surname: a name made so is still a name; a list that
     /// cannot be read says no role. Not the ladders and pipes (`thingFronts`). Shipped lists only, the same on every device.
     static func isRoleForm(_ word: String) -> Bool {
@@ -183,15 +190,45 @@ enum Ordinary {
             && lists.isSurname(written.replacingOccurrences(of: "ß", with: "ss")) == false && !isCommonSurname(written)
     }
 
+    /// The roles of the list that end in a role's end (`hausarzt`, `schulleiter`, `krankenpfleger`): their fronts make a
+    /// compound a role (`haus`, `schul`, `kranken`), and they are ends themselves (`Kinderkrankenpfleger`).
+    static let compoundRoles: [String] = roles.filter { role in roleEnds.contains { role.hasSuffix($0) && role.count >= $0.count + 3 } }.sorted()
+    static let roleFronts: Set<String> = Set(compoundRoles.flatMap { role in
+        roleEnds.filter { role.hasSuffix($0) && role.count >= $0.count + 3 }.map { String(role.dropLast($0.count)) }
+    }).union(["neuro", "filial"])
+
+    /// Fix CAU-341, the review: a compound of a role's end (or of a listed role) is a role only when its front is a role's
+    /// front (`haus`, `kinder`, `schul`, `neuro`), an everyday word of the shipped lists with or without a link (`Bau`,
+    /// `Heim`, `Pflege`, `Klassen`, `Finanz`), or an everyday word before a role's front (`Grund·schul·lehrerin`). A made-up
+    /// surname with a role's end has no such front (`Sonnleiter`, `Mitterleiter`, `Gruberleiter`) and stays a name.
     private static func isRoleCompound(_ lower: String) -> Bool {
-        guard let end = roleEnds.filter({ lower.hasSuffix($0) && lower.count >= $0.count + 3 }).max(by: { $0.count < $1.count })
-        else { return false }
-        let front = String(lower.dropLast(end.count))
-        if let things = thingFronts[end] {
-            if things.contains(where: { front.hasSuffix($0) }) { return false }
+        if let thing = ["leitung", "leiter"].first(where: { lower.hasSuffix($0) }) {
+            let front = String(lower.dropLast(thing.count))
+            if thingFronts[thing]?.contains(where: { front.hasSuffix($0) }) == true { return false }
             if verbParticles.contains(where: { front.hasSuffix($0) }) { return false }
         }
-        return true
+        return (roleEnds + compoundRoles).contains { end in
+            lower.hasSuffix(end) && lower.count >= end.count + 3 && isRoleFront(String(lower.dropLast(end.count)))
+        }
+    }
+
+    private static func isRoleFront(_ front: String) -> Bool {
+        guard front.count >= 3 else { return false }
+        if roleFronts.contains(front) || isEverydayFront(front) { return true }
+        return roleFronts.contains { part in
+            part.count >= 4 && front.hasSuffix(part) && front.count >= part.count + 3 && isEverydayFront(String(front.dropLast(part.count)))
+        }
+    }
+
+    private static func isEverydayFront(_ front: String) -> Bool {
+        ["", "s", "n", "en", "es"].contains { link in
+            // A link cut leaves four letters or more: `Wie·s` is no front (`Wiesleiter`).
+            guard front.hasSuffix(link), front.count >= link.count + (link.isEmpty ? 3 : 4) else { return false }
+            let stem = String(front.dropLast(link.count))
+            let written = stem.prefix(1).uppercased() + stem.dropFirst()
+            // The shipped everyday list, not the 50,000 words: those hold verbs and short forms (`wies`, `Wiesleiter`).
+            return NameKnowledge.shared.isEveryday(written) == true || EverydayNouns.contains(written)
+        }
     }
 
     static func isCareRole(_ word: String) -> Bool { careRoles.contains(key(word)) && !isShouted(word) }
