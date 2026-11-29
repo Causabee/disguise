@@ -149,6 +149,24 @@ struct StanceTests {
         #expect(list.entries.filter { $0.original == "Mina" }.allSatisfy { $0.placed == nil })
     }
 
+    @Test("F042 AC-7 AC-20 · a place word with a number after it is an address: hidden, in that send and in the next")
+    func placeWithANumber() {
+        for text in ["Wir feiern bei uns, Lindenhof 3, ab 15 Uhr.", "in der Hermannstr. 28, 2. Stock, Quellwalde 42275, haben wir"] {
+            let (out, list) = Self.sent(text)
+            #expect(!out.contains("Lindenhof 3") && !out.contains("42275"), "\(out)")
+            // Read again from the list, the next send hides it too: the rules were not sure, and it is never placed by its name alone.
+            var mapping = Pseudonymizer.Mapping()
+            mapping.placeholder = list.entries
+            let again = Stance.$override.withValue(true) { Pseudonymizer(mapping).disguiser.apply(text).text }
+            #expect(again == out, "\(again)")
+        }
+    }
+
+    @Test("F042 AC-11 · a first name with a possessive is no place: „Ethan's trip“ keeps Ethan hidden")
+    func possessiveFirstName() {
+        #expect(!Placing.isPlaceWord("Ethan's", opinion: SecondOpinion()))
+    }
+
     @Test("F042 AC-11 · FirstNameNeverPlace: not in learn, not in learnAdmitted, not in Placing.of")
     func firstNameNeverPlace() {
         #expect(Placing.of("Mina", kind: .place) == nil)

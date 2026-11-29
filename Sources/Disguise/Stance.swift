@@ -7,6 +7,8 @@ public enum Placed: String, Codable, Sendable, CaseIterable {
     case organisation
     case place
     case serviceNumber = "service_number"
+    /// The rules looked, in its context, and were not sure: hidden, and never placed again by the name alone.
+    case unsure
 }
 
 /// F042: the stance. Off, the disguise hides exactly as 1.1.18 did: every find is hidden until the owner turns it
@@ -46,7 +48,7 @@ public enum Stance {
     }
 
     public static func writes(_ entry: Pseudonymizer.Entry, kept: Set<String>) -> Bool {
-        guard isOn, entry.partOf == nil, entry.placed != nil else { return false }
+        guard isOn, entry.partOf == nil, let placed = entry.placed, placed != .unsure else { return false }
         if kept.contains(Pseudonymizer.Mapping.hashed(entry.original)) { return false }
         if let row = entry.formOf, kept.contains(Pseudonymizer.Mapping.hashed(row)) { return false }
         return true
@@ -61,6 +63,13 @@ public enum Placing {
 
     /// The insurers' own short names, which stand alone in a line ("hkk", "AOK"): an organisation.
     static var insurers: Set<String> { TradeWords.bodies }
+
+    /// What an entry is: what was kept with it, or, for an entry from before 1.2.0, what the rules say of its name alone;
+    /// nil when the rules were not sure.
+    public static func resolved(_ placed: Placed?, _ name: String, kind: Entity.Kind) -> Placed? {
+        if let placed { return placed == .unsure ? nil : placed }
+        return of(name, kind: kind)
+    }
 
     /// What the rules say of a name alone: they run over the name with no tagger, and the one find that covers it
     /// decides. Nothing is sent and nothing is looked up.
@@ -94,7 +103,10 @@ public enum Placing {
 
     /// A place goes as written unless a word of it is a first name of the shipped list, or the list cannot be read.
     static func isPlaceWord(_ text: String, opinion: SecondOpinion) -> Bool {
-        let words = Pseudonymizer.words(text).filter { !Ordinary.isSmall($0) }
+        // A possessive or a hyphen's parts are read as their words: „Ethan's“ is Ethan's.
+        let words = Pseudonymizer.words(text).flatMap { $0.split(separator: "-").map(String.init) }
+            .map { $0.replacingOccurrences(of: #"['’]s$"#, with: "", options: .regularExpression).trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty && !Ordinary.isSmall($0) }
         guard !words.isEmpty else { return false }
         return !words.contains { opinion.isFirstName($0) || opinion.cannotTell($0) || opinion.isFirstName(capitalised($0)) }
     }

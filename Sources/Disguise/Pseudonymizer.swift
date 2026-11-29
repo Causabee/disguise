@@ -460,9 +460,13 @@ public struct Pseudonymizer: Sendable {
             }
             learn(entity.kind, entity.text)
             // F042: what the gate's evidence placed is kept with the entry, at once, so this very send follows it.
-            if let placed = entity.placed, Stance.isOn, let at = index[Self.key(entity.text.trimmed)], entries[at].partOf == nil,
-               entries[at].placed == nil, entries[at].kind == entity.kind {
-                entries[at].placed = placed
+            if Stance.isOn, let at = index[Self.key(entity.text.trimmed)], entries[at].partOf == nil, entries[at].kind == entity.kind {
+                if let placed = entity.placed {
+                    if entries[at].placed == nil || entries[at].placed == .unsure && entity.kind != .place { entries[at].placed = placed }
+                } else if [.organization, .place, .phone].contains(entity.kind) {
+                    // Read in its context and not sure (`Lindenhof 3`): never placed again by its name alone.
+                    entries[at].placed = .unsure
+                }
             }
         }
         var seen: Set<String> = []
@@ -1172,7 +1176,8 @@ public struct Pseudonymizer: Sendable {
         // F042: learned with the stance on and no rule's evidence (the gate's is set in `learnAdmitted`): placed by the
         // rules over the name alone; a place, whatever found it, unless its word is a first name.
         var placed: Placed?
-        if Stance.isOn, kind == .place || (part == nil && !admitted) { placed = Self.placedWhenLearned(kind, original) }
+        // What the gate admitted carries its own placing, read in its context (`RuleFinder.placing`); a postal city's town is placed here.
+        if Stance.isOn, (kind == .place && (part != nil || !admitted)) || (part == nil && !admitted) { placed = Self.placedWhenLearned(kind, original) }
         add(Entry(kind: kind, original: original, standIn: standIn, partOf: part, formOf: part == nil ? row(formOf) : nil, placed: placed))
         return standIn
     }

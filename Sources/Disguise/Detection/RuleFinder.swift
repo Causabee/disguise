@@ -102,6 +102,14 @@ public struct RuleFinder: NameFinding {
                 if words.contains(where: { opinion.isFirstName($0) && !Ordinary.isKindWord($0) && !TradeWords.isLeading($0) }) { continue }
                 out[i].entity.placed = .organisation
             case .place:
+                // A place word with a number right after it is an address, never a place that goes as written:
+                // „Lindenhof 3“, „Wuppertal 42275“, „Toronto M4C 1B2“ (the measure, F042 AC-20).
+                let ns = text as NSString
+                let end = entity.start + entity.length
+                if entity.length > 0, end <= ns.length {
+                    let after = ns.substring(from: end).prefix(12)
+                    if after.range(of: #"^[ ,]{0,2}(\d{1,5}[a-zA-Z]?\b|[A-Z]\d[A-Z]\b)"#, options: .regularExpression) != nil { continue }
+                }
                 if Placing.isPlaceWord(entity.text, opinion: opinion) { out[i].entity.placed = .place }
             default:
                 continue
