@@ -55,6 +55,7 @@ public struct RuleFinder: NameFinding {
         candidates += addressTowns(read, field: field)
         candidates += townsAfterWord(read, field: field)
         candidates += firstNamesAfterWord(read, field: field)
+        candidates += firstNamesAfterPlaceWord(read, field: field)
         candidates += Shapes.candidates(in: text, field: field)
         candidates += fileNames(in: text, field: field)
         let admitted = candidates.compactMap { candidate in
@@ -260,11 +261,12 @@ public struct RuleFinder: NameFinding {
         return (Ordinary.isRole(before) || Ordinary.isCare(before)) && everydayNotName(word)
     }
 
-    /// Fix CAU-301: right after a role, a word that is everyday and on no name list: a noun with a noun's end, an everyday
-    /// noun of what Causabee holds, or one of the shipped list's everyday words (`Arzt Bilanz`, `Hausarzt Vergleich`).
+    /// Fix CAU-301: right after a role, a word that is everyday and on no name list: an everyday noun of what Causabee
+    /// holds, or one of the shipped list's everyday words (`Arzt Bilanz`, `Hausarzt Vergleich`). Fix CAU-333: not a word by
+    /// a noun's end alone, which made-up surnames have too (`Arzt Hartschaft`).
     func everydayAfterRole(_ word: String) -> Bool {
         guard opinion.lists.isFirstName(word) == false, !opinion.holdsSurname(word) else { return false }
-        return Ordinary.isEverydayNoun(word) || opinion.isEveryday(word) == true
+        return EverydayNouns.contains(word) || opinion.isEveryday(word) == true
     }
 
     /// Fix CAU-318: an everyday noun right after a title role, a care word or a role's noun that no list holds as a name: on
@@ -410,8 +412,10 @@ public struct RuleFinder: NameFinding {
                 if !isTitle, Ordinary.neverAlone(first.text) { continue }
                 if !isTitle, Self.greetingLabels.contains(key), !isFirstName(j, in: read), Ordinary.knowsLower(first.text, words: words) == true { continue }
             } else {
-                // `frau wojciechowski`: lowercase after a title, only where the dictionary does not know it.
-                guard isTitle, first.text.count >= 3, !Ordinary.isCommon(first.text), Ordinary.knowsLower(first.text, words: words) == false else { continue }
+                // `frau wojciechowski`: lowercase after a title, only where the dictionary does not know it. Fix CAU-334: a word of
+                // care is a name there on every device, as with a capital (`herr reha`: the iPhone's dictionary knew `reha`).
+                guard isTitle, first.text.count >= 3, !Ordinary.isCommon(first.text),
+                      Ordinary.knowsLower(first.text, words: words) == false || Ordinary.isCare(first.text) else { continue }
             }
             var end = j
             // An initial and the surname after it: `Mrs D. Whittington`.
@@ -651,10 +655,9 @@ public struct RuleFinder: NameFinding {
             if Self.streetEnds.contains(where: { lower.hasSuffix($0) }) || Self.labels.contains(lower) { continue }
             if i + 1 < tokens.count, Self.legalForms.contains(tokens[i + 1].text.lowercased()) { continue }
             // Fix CAU-301: an everyday noun of what Causabee holds is no one, though the device's dictionary may not know it
-            // (`Arzt Anamnesebogen`); right after a role, one with a noun's end neither (`Arzt Heizungsablesung`).
-            // The review of CAU-318: not after a care word, where a noun's end alone lets no word out (`Ergo Hartung`).
-            if EverydayNouns.contains(text) || read.joined(i) && Ordinary.isRole(tokens[i - 1].text) && !Ordinary.isCare(tokens[i - 1].text)
-                && Ordinary.isEverydayNoun(text) { continue }
+            // (`Arzt Anamnesebogen`). Fix CAU-333: right after a role, a noun's end alone lets no word out (`Arzt Hartschaft`),
+            // as after a care word since the review of CAU-318 (`Ergo Hartung`).
+            if EverydayNouns.contains(text) { continue }
             let asked = text == text.uppercased() ? text.prefix(1) + text.dropFirst().lowercased() : Substring(text)
             guard Ordinary.knows(String(asked), words: words) == false, Ordinary.knowsLower(text, words: words) == false else { continue }
             // `Kuendigung` is `Kündigung`; `Badewannensitz` is two words the dictionary knows.
@@ -909,6 +912,29 @@ public struct RuleFinder: NameFinding {
         return out
     }
 
+    /// Fix CAU-334: right after `in`, `aus` or `nach`, a first name of the shipped list went out on the iPhone, where Apple's
+    /// tagger did not read it, and was hidden as a place on the Mac, where it did (`Gruß aus Mina`, `In Mina war es kalt`).
+    /// Now a word there, with a capital, that the shipped first-name list holds is a place, with the guards of the rule
+    /// above: not among the 30,000 commonest words nor on the shipped everyday list (`in Rose`, `aus Liebe`), no set phrase
+    /// (`in Kraft`, `nach Hause`), no care word, day or title, not in capitals; after `in` only in a German run. Where the
+    /// tagger read it as a person it stays that (CAU-306). Shipped lists only, the same on every device.
+    func firstNamesAfterPlaceWord(_ read: Reading, field: Entity.Field) -> [Gate.Candidate] {
+        var out: [Gate.Candidate] = []
+        for i in read.tokens.indices where read.placeWordBefore(i) {
+            let token = read.tokens[i], word = token.text
+            guard token.capital, word.count >= 3, !Ordinary.isShouted(word), !read.inCode(i), !read.inCode(i - 1), !read.inPhrase(i),
+                  !read.taggedPerson(i) else { continue }
+            // `in` is an English word too: there only in a German run (`Write its to-dos in German.`, Causabee's own line).
+            if read.tokens[i - 1].text.lowercased() == "in", read.language(token.range.lowerBound) != "de" { continue }
+            guard !Ordinary.neverAlone(word), !Ordinary.isSetPhrase(word), !EverydayNouns.contains(word), opinion.isFirstName(word),
+                  opinion.isEveryday(word) != true, opinion.isCommonest(word) != true else { continue }
+            let at = read.offset(token.range)
+            out.append(Gate.Candidate(kind: .place, text: word, field: field, start: at.start, length: at.length,
+                                      evidence: [.shape], rule: .S4, language: read.language(token.range.lowerBound)))
+        }
+        return out
+    }
+
     /// The ends that make a word in running text clearly a town (the owner's "b"), with three letters
     /// or more before them. Not the ends everyday words have as often (`-tal`, `-hof`, `-see`, `-holz`).
     static let proseTownEnds = ["heim", "stadt", "hausen", "dorf", "burg", "berg", "feld", "felde", "furt", "hofen", "ingen", "ow",
@@ -1065,9 +1091,9 @@ public struct RuleFinder: NameFinding {
                     while let first = piece.first, piece.count > 1, Ordinary.isCareRole(read.tokens[first].text) { piece.removeFirst() }
                     if let first = piece.first, Ordinary.isTitle(read.tokens[first].withDot) || Ordinary.isTitle(read.tokens[first].text) { continue }
                     // The review: a day after the role is no firm (`Physio Do 10:00`); nor, fix CAU-301, an everyday noun
-                    // no surname list holds (`Ergo Erstgespräch morgen`).
+                    // no surname list holds (`Ergo Erstgespräch morgen`). Fix CAU-333: by the shipped list, never a noun's end alone.
                     if piece.allSatisfy({ Ordinary.isDay(read.tokens[$0].text) || Ordinary.isCareRole(read.tokens[$0].text)
-                        || Ordinary.isEverydayNoun(read.tokens[$0].text) && !opinion.holdsSurname(read.tokens[$0].text) }) { continue }
+                        || EverydayNouns.contains(read.tokens[$0].text) && !opinion.holdsSurname(read.tokens[$0].text) }) { continue }
                 }
                 // Fix CAU-299: after a word that says what a business is, or a care word, a day is no part of its name.
                 if let lead = piece.first, Ordinary.isKindWord(read.tokens[lead].text) || Ordinary.isCare(read.tokens[lead].text) {

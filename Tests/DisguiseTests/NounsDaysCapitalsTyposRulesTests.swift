@@ -235,8 +235,10 @@ struct NounsDaysCapitalsTyposRulesTests {
     /// Set from the first run of the fix on the Mac and the simulator (the commit gives both numbers). Raised to 0.72 by the
     /// review of CAU-318 (29 Nov 2026): after a care word (`Physio`, `Ergo`) a noun's end alone no longer lets a word out,
     /// for surnames end so too (`Ergo Hartung`); a held-out noun with such an end that no shipped list holds is hidden there
-    /// now (71.0 % on the Mac). The safe side, by the review's choice.
-    static let heldOutBound = 0.72
+    /// now (71.0 % on the Mac). The safe side, by the review's choice. Raised to 0.82 by CAU-333 (29 Nov 2026): after a plain
+    /// role too a noun's end alone lets no word out, for made-up surnames end so too (`Arzt Hartschaft` went out); a held-out
+    /// noun with such an end that no shipped list holds is hidden there now (81.1 % on the Mac, from 71.0 %).
+    static let heldOutBound = 0.82
 
     @Test("Guard: a made-up surname after every role is hidden")
     func surnamesAfterRole() {

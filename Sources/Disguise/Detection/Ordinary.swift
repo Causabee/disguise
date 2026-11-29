@@ -70,6 +70,8 @@ enum Ordinary {
         "steuerberaterin", "therapist", "physiotherapist", "lawyer", "attorney", "solicitor", "accountant", "advisor",
         "adviser", "dentist", "gp", "nurse", "carer", "caregiver", "midwife", "neighbour", "neighbor", "caretaker", "teacher",
         "counsellor", "counselor", "psychologist",
+        // Fix CAU-333: `Chef Kaiser`, `Chefin Müller` went out where the tagger did not read the surname.
+        "chef", "chefin",
     ])
 
     /// Fix CAU-279: the short words of care for who treats someone, written before a title or a name
@@ -144,9 +146,11 @@ enum Ordinary {
               !isDay(word), !isHoliday(word), !isKindWord(word), !isKin(word), !isEveryone(word), !isRole(word) else { return false }
         if firstName || opinion.isSurnameAfterRole(word) { return true }
         // Fix CAU-301: an everyday noun of what Causabee holds, rarer than the shipped list's words (`Physio
-        // Zuzahlung`, `Arzt Gutschein`, `Ergo Erstgespräch`), or one with a noun's end no name has (`Arzt
-        // Verordnung`), goes as written. The first-name and surname lists still win.
-        if isEverydayNoun(word) { return false }
+        // Zuzahlung`, `Arzt Gutschein`, `Ergo Erstgespräch`), goes as written. The first-name and surname lists still win.
+        // Fix CAU-333: a noun's end alone lets no word out here, as after a title role or a care word since CAU-318:
+        // made-up surnames end so too (`Arzt Hartschaft`). An everyday noun of the shipped everyday list goes as written
+        // still (`Arzt Verordnung`), by the line below.
+        if EverydayNouns.contains(word) { return false }
         // A word of the common list (`Groß`) no surname list holds goes as written.
         return !isCommon(word) && opinion.isEveryday(word) != true
     }
